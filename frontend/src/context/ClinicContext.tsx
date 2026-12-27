@@ -27,6 +27,7 @@ interface ClinicContextType {
   labTests: LabTest[];
   hospitals: Hospital[];
   diagnoses: DiagnosisPreset[];
+  refreshData: () => void;
   selectedQueueEntry: QueueEntry | null;
   setSelectedQueueId: (id: string | null) => void;
   selectedCertificate: MedicalCertificate | null;
@@ -338,6 +339,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       language, setLanguage, t, activeTab, setActiveTab,
       students, queue, inventory, beds, certificates, dormClusters, bloodDonors, ambulances,
       doctors, departments, labTests, hospitals, diagnoses,
+      refreshData,
       selectedQueueEntry, setSelectedQueueId, selectedCertificate, setSelectedCertificate, aiClinicalLoading, activeAiAssessment, analyzeCaseWithAi, clearAiAssessment,
       registerStudent, addToQueue, updateVitals, callToDoctor, saveConsultation, orderLabTests, updateLabResult, dispenseMedication, issueCertificate, approveDeanCertificate, admitStudentToBed, dischargeBed, adjustInventoryStock, toggleSanitationDispatch, updateWaterChlorine, broadcastBloodAlert, dispatchAmbulance, resetAmbulanceStatus
     }}>
