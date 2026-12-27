@@ -24,6 +24,46 @@ ADMIN_MODELS = {
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_all_data(request):
+    user = request.user
+    role = getattr(user, 'role', None)
+
+    # Lookup tables are not personal data — safe for any authenticated user
+    lookups = {
+        'doctors': DoctorSerializer(Doctor.objects.all(), many=True).data,
+        'departments': DepartmentSerializer(Department.objects.all(), many=True).data,
+        'labTests': LabTestSerializer(LabTest.objects.all(), many=True).data,
+        'hospitals': HospitalSerializer(Hospital.objects.all(), many=True).data,
+        'diagnoses': DiagnosisPresetSerializer(DiagnosisPreset.objects.all(), many=True).data,
+    }
+
+    if role == 'STUDENT':
+        # SSO-provisioned student accounts are named "sc-<studentId>"
+        sid = user.username[3:] if user.username.startswith('sc-') else None
+
+        if not sid:
+            return Response({
+                'students': [], 'queue': [], 'inventory': [], 'beds': [],
+                'certificates': [], 'dormClusters': [], 'bloodDonors': [], 'ambulances': [],
+                **lookups,
+            })
+
+        # QueueEntry.student is a JSONField — filter on its studentId key
+        my_queue = QueueEntry.objects.filter(student__studentId=sid)
+
+        return Response({
+            'students': StudentSerializer(Student.objects.filter(studentId=sid), many=True).data,
+            'queue': QueueEntrySerializer(my_queue, many=True).data,
+            'inventory': [],
+            'beds': [],
+            'certificates': MedicalCertificateSerializer(
+                MedicalCertificate.objects.filter(studentId=sid), many=True).data,
+            'dormClusters': [],
+            'bloodDonors': [],
+            'ambulances': [],
+            **lookups,
+        })
+
+    # Staff / admin: full data
     data = {
         'students': StudentSerializer(Student.objects.all(), many=True).data,
         'queue': QueueEntrySerializer(QueueEntry.objects.all(), many=True).data,
@@ -33,12 +73,7 @@ def get_all_data(request):
         'dormClusters': CampusOutbreakZoneSerializer(CampusOutbreakZone.objects.all(), many=True).data,
         'bloodDonors': BloodDonorRecordSerializer(BloodDonorRecord.objects.all(), many=True).data,
         'ambulances': AmbulanceUnitSerializer(AmbulanceUnit.objects.all(), many=True).data,
-        # DYNAMIC DATA:
-        'doctors': DoctorSerializer(Doctor.objects.all(), many=True).data,
-        'departments': DepartmentSerializer(Department.objects.all(), many=True).data,
-        'labTests': LabTestSerializer(LabTest.objects.all(), many=True).data,
-        'hospitals': HospitalSerializer(Hospital.objects.all(), many=True).data,
-        'diagnoses': DiagnosisPresetSerializer(DiagnosisPreset.objects.all(), many=True).data,
+        **lookups,
     }
     return Response(data)
 
@@ -93,7 +128,6 @@ def add_student(request):
     )
     return Response(request.data, status=201 if created else 200)
 
-
 @api_view(['POST'])
 @permission_classes([CanSelfTriage])
 def add_to_queue(request):
@@ -102,13 +136,25 @@ def add_to_queue(request):
         return Response({"error": "Queue ID is required"}, status=400)
 
     defaults = {k: v for k, v in request.data.items() if k != 'id'}
-    obj, created = QueueEntry.objects.update_or_create(
-        id=queue_id,
-        defaults=defaults
-    )
+
+    if getattr(request.user, 'role', None) == 'STUDENT':
+        sid = request.user.username[3:] if request.user.username.startswith('sc-') else None
+        if not sid:
+            return Response({"error": "Student account not linked"}, status=403)
+
+        student_obj = Student.objects.filter(studentId=sid).first()
+        if not student_obj:
+            return Response({"error": "No student record for this account"}, status=403)
+
+        existing = QueueEntry.objects.filter(id=queue_id).first()
+        if existing and (existing.student or {}).get('studentId') != sid:
+            return Response({"error": "Cannot modify another student's ticket"}, status=403)
+
+        # server decides the student — ignore whatever the client sent
+        defaults['student'] = StudentSerializer(student_obj).data
+
+    obj, created = QueueEntry.objects.update_or_create(id=queue_id, defaults=defaults)
     return Response(request.data, status=201 if created else 200)
-
-
 @api_view(['PUT'])
 @permission_classes([IsClinicalStaff])
 def update_queue(request, pk):
