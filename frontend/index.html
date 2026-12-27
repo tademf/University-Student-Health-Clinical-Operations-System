@@ -31,6 +31,18 @@
   </head>
   <body class="h-full">
     <div id="root" class="h-full"></div>
-    <script type="module" src="/src/main.tsx"></script>
+<script>
+  (function () {
+    var API_BASE = "https://mau-clinic-backend.onrender.com";
+    var origFetch = window.fetch;
+    window.fetch = function (input, init) {
+      if (typeof input === "string" && input.indexOf("/api/") === 0) {
+        input = API_BASE + input;
+      }
+      return origFetch.call(this, input, init);
+    };
+  })();
+</script>
+<script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
