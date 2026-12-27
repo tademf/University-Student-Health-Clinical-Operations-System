@@ -1,27 +1,26 @@
 """
-Django settings for core project.
+Django settings for MAU CareSync backend.
 """
-
+from datetime import timedelta
 from pathlib import Path
 import os
+
+import dj_database_url
 from dotenv import load_dotenv
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-
-# Load environment variables from .env file
 load_dotenv(os.path.join(BASE_DIR, '.env'))
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-mau-clinic-system-secret-key-change-in-production'
+# ------------------------------------------------------------------
+# SECURITY
+# ------------------------------------------------------------------
+SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-dev-key-change-me')
+DEBUG = os.getenv('DEBUG', 'False').lower() == 'true'
+ALLOWED_HOSTS = [h.strip() for h in os.getenv('ALLOWED_HOSTS', '*').split(',') if h.strip()]
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = ['*']
-
-# Application definition
-
+# ------------------------------------------------------------------
+# APPLICATIONS
+# ------------------------------------------------------------------
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -30,18 +29,19 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
 
-    # Third-party apps
+    # Third-party
     'rest_framework',
-    'rest_framework_simplejwt', # <-- ADDED FOR JWT AUTH
+    'rest_framework_simplejwt',
     'corsheaders',
 
-    # Local apps
+    # Local
     'clinic',
 ]
 
 MIDDLEWARE = [
-    'corsheaders.middleware.CorsMiddleware',  # Must be at the top
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -50,7 +50,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-ROOT_URLCONF = 'config.urls'  # Change to 'core.urls' if your folder is named core
+ROOT_URLCONF = 'config.urls'
 
 TEMPLATES = [
     {
@@ -68,17 +68,21 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = 'config.wsgi.application'  # Change to 'core.wsgi.application' if folder is named core
+WSGI_APPLICATION = 'config.wsgi.application'
 
-# Database
+# ------------------------------------------------------------------
+# DATABASE — Postgres on Render (via DATABASE_URL), SQLite locally
+# ------------------------------------------------------------------
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        conn_max_age=600,
+    )
 }
 
-# Password validation
+# ------------------------------------------------------------------
+# AUTH
+# ------------------------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
     {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
@@ -86,39 +90,43 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
-# Internationalization
+AUTH_USER_MODEL = 'clinic.User'
+
+# ------------------------------------------------------------------
+# I18N / STATIC
+# ------------------------------------------------------------------
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
 
-# Static files (CSS, JavaScript, Images)
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+}
 
-# Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ------------------------------------------------------------------
-# CUSTOM SETTINGS FOR MAU CLINIC SYSTEM
+# CORS / AI / JWT
 # ------------------------------------------------------------------
-AUTH_USER_MODEL = 'clinic.User'
-# Allow React frontend to talk to Django
 CORS_ALLOW_ALL_ORIGINS = True
 
-# Gemini AI API Key
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
 
-# Custom JWT serializer (adds role claim)
 SIMPLE_JWT = {
     'TOKEN_OBTAIN_SERIALIZER': 'clinic.serializers.CustomTokenObtainPairSerializer',
+    'ACCESS_TOKEN_LIFETIME': timedelta(hours=8),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
 }
 
-# REST Framework Configuration (JWT)
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (
-        'rest_framework.permissions.AllowAny', # Default is public, we restrict specific views
-    )
+        'rest_framework.permissions.AllowAny',
+    ),
 }

@@ -98,6 +98,15 @@ function ClinicMain() {
             <span>Tulu Awulia & Main Campus Infirmary</span>
             <span>·</span>
             <span>South Wollo, Ethiopia</span>
+            <span>·</span>
+            <a
+              href="https://unifed-smart-campus.vercel.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-teal-700 hover:underline font-semibold"
+            >
+              MAU Smart Campus Portal
+            </a>
           </div>
         </div>
       </footer>

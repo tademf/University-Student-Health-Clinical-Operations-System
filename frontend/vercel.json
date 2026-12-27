@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://mau-clinic-backend.onrender.com/api/:path*"
+    }
+  ]
+}

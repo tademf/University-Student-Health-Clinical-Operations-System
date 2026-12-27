@@ -104,6 +104,15 @@ localStorage.setItem(
             {loading ? 'Authenticating...' : 'Login to Dashboard'}
           </button>
         </form>
+
+        <div className="mt-5 text-center">
+          <a
+            href="https://unifed-smart-campus.vercel.app"
+            className="text-xs font-semibold text-teal-700 hover:underline"
+          >
+            ← Back to MAU Smart Campus Portal
+          </a>
+        </div>
       </div>
     </div>
   );

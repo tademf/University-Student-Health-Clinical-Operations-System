@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import type { ActiveTab } from '../types/clinic';
-import { UserPlus, Globe, ChevronDown, UserCheck, Shield } from 'lucide-react';
+import { UserPlus, Globe, ChevronDown, UserCheck, Shield, GraduationCap } from 'lucide-react';
 import { canAccessTab, getHomeTab } from '../auth/permissions';
 
 interface NavbarProps {
@@ -158,6 +158,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenRegisterModal }) => {
             <span>{language === 'am' ? 'የተማሪ ፖርታል' : 'Student Kiosk'}</span>
           </button>
         )}
+
+        <a
+          href="https://unifed-smart-campus.vercel.app"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap"
+          title="MAU Smart Campus Portal"
+        >
+          <GraduationCap className="w-3.5 h-3.5 text-slate-600" />
+          <span>{language === 'am' ? 'ስማርት ካምፓስ' : 'Smart Campus'}</span>
+        </a>
 
         <button
           onClick={toggleLanguage}

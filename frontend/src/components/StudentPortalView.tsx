@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import {
   User,
@@ -31,7 +31,17 @@ export const StudentPortalView: React.FC = () => {
   } = useClinic();
 
   const [activeStudentId, setActiveStudentId] = useState<string>(students[0]?.studentId || '');
+  const [forcedStudentId, setForcedStudentId] = useState<string | null>(null);
   const [showSelfCheckIn, setShowSelfCheckIn] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sid = params.get('studentId');
+    if (sid) {
+      setForcedStudentId(sid);
+      setActiveStudentId(sid);
+    }
+  }, []);
 
   // Self check-in form
   const [complaintText, setComplaintText] = useState('Severe cramp, headache, and inability to concentrate on morning exam');
@@ -75,22 +85,24 @@ export const StudentPortalView: React.FC = () => {
           </div>
 
           {/* Student Selector Switcher */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
-              {language === 'am' ? 'ተማሪ ምረጥ:' : 'Switch Student:'}
-            </span>
-            <select
-              value={activeStudentId}
-              onChange={(e) => setActiveStudentId(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-teal-700"
-            >
-              {students.map(s => (
-                <option key={s.studentId} value={s.studentId}>
-                  {s.fullName} ({s.studentId}) · {s.department.split(' ')[0]}
-                </option>
-              ))}
-            </select>
-          </div>
+          {!forcedStudentId && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
+                {language === 'am' ? 'ተማሪ ምረጥ:' : 'Switch Student:'}
+              </span>
+              <select
+                value={activeStudentId}
+                onChange={(e) => setActiveStudentId(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-teal-700"
+              >
+                {students.map(s => (
+                  <option key={s.studentId} value={s.studentId}>
+                    {s.fullName} ({s.studentId}) · {s.department.split(' ')[0]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </div>
 
