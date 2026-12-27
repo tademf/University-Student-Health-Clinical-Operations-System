@@ -48,7 +48,9 @@ export const StudentPortalView: React.FC = () => {
   const [selectedSeverity, setSelectedSeverity] = useState<TriagePriority>('URGENT');
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
-  const currentStudent = students.find(s => s.studentId === activeStudentId) || students[0];
+  const currentStudent = forcedStudentId
+    ? students.find(s => s.studentId === forcedStudentId)
+    : (students.find(s => s.studentId === activeStudentId) || students[0]);
 
   // Current queue ticket for this student
   const myQueueEntry = queue.find(q => q.student.studentId === currentStudent?.studentId);
@@ -110,6 +112,13 @@ export const StudentPortalView: React.FC = () => {
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-900 flex items-center gap-2 shadow-sm">
           <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
           <span>{successToast}</span>
+        </div>
+      )}
+
+      {forcedStudentId && !currentStudent && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+          Student <strong>{forcedStudentId}</strong> is not registered in CareSync yet.
+          Ask Reception/Admin to register this ID.
         </div>
       )}
 

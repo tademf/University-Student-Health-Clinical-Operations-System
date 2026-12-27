@@ -1,6 +1,6 @@
 from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
-from .permissions import IsAdminRole, IsClinicalStaff, CanRegisterStudent
+from .permissions import IsAdminRole, IsClinicalStaff, CanRegisterStudent, CanSelfTriage
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from .models import *
@@ -95,7 +95,7 @@ def add_student(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsClinicalStaff])
+@permission_classes([CanSelfTriage])
 def add_to_queue(request):
     queue_id = request.data.get('id')
     if not queue_id:
@@ -293,6 +293,26 @@ def sso_exchange(request):
     user, _ = User.objects.get_or_create(
         username=f"sc-{sid}", defaults={"role": "STUDENT"}
     )
+
+    # Ensure a Student record exists so the portal can render a health pass
+    Student.objects.get_or_create(
+        studentId=sid,
+        defaults=dict(
+            id=f"sc-{sid}",
+            fullName=f"sc-{sid}",
+            fullNameAmharic="",
+            gender="M",
+            age=20,
+            department="",
+            yearOfStudy=1,
+            dormBlock="",
+            phone="",
+            emergencyContact="",
+            bloodGroup="O+",
+            allergies=[],
+        ),
+    )
+
     pair = CustomTokenObtainPairSerializer.get_token(user)
     return Response({
         "access": str(pair.access_token),

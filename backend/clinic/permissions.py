@@ -36,3 +36,16 @@ class CanRegisterStudent(BasePermission):
             and request.user.is_authenticated
             and getattr(request.user, 'role', None) in self.ALLOWED
         )
+
+
+class CanSelfTriage(BasePermission):
+    """STUDENT can self-check-in; clinical staff can add anyone."""
+
+    ALLOWED = {'ADMIN', 'RECEPTION', 'NURSE', 'DOCTOR', 'STUDENT'}
+
+    def has_permission(self, request, view):
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and getattr(request.user, 'role', None) in self.ALLOWED
+        )
