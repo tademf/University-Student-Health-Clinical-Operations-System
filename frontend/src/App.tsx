@@ -27,8 +27,28 @@ function ClinicMain() {
   const effectiveTab = isKiosk ? 'STUDENT_PORTAL' : activeTab;
 
   useEffect(() => {
-    if (isKiosk) {
-      // ignore any stale CareSync session when embedded with ?studentId=
+    if (!isKiosk) return;
+    const params = new URLSearchParams(window.location.search);
+    const ssoToken = params.get('token');
+
+    if (ssoToken) {
+      fetch('/api/sso/exchange/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: ssoToken }),
+      })
+        .then((r) => (r.ok ? r.json() : Promise.reject(r)))
+        .then((data) => {
+          localStorage.setItem('mau_admin_token', data.access);
+          localStorage.setItem('mau_role', 'STUDENT');
+          setActiveTab('STUDENT_PORTAL');
+        })
+        .catch(() => {
+          localStorage.removeItem('mau_admin_token');
+          localStorage.removeItem('mau_role');
+          setActiveTab('STUDENT_PORTAL');
+        });
+    } else {
       localStorage.removeItem('mau_admin_token');
       localStorage.removeItem('mau_role');
       setActiveTab('STUDENT_PORTAL');

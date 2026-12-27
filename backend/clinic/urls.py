@@ -22,6 +22,7 @@ urlpatterns = [
     # Auth Routes (JWT)
     path('token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('me/', views.me),
+    path('sso/exchange/', views.sso_exchange),
     # DYNAMIC Admin Management Routes
     path('admin/generic/<str:model_name>/', views.add_generic_item),
     path('admin/generic/<str:model_name>/<str:pk>/', views.delete_generic_item),

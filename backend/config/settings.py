@@ -115,6 +115,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 CORS_ALLOW_ALL_ORIGINS = True
 
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
+CARESYNC_SSO_SECRET = os.getenv('CARESYNC_SSO_SECRET', '')
 
 SIMPLE_JWT = {
     'TOKEN_OBTAIN_SERIALIZER': 'clinic.serializers.CustomTokenObtainPairSerializer',

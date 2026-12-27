@@ -265,3 +265,37 @@ def me(request):
         'username': request.user.username,
         'role': request.user.role,
     })
+import base64
+import hashlib
+import hmac
+import time
+from django.contrib.auth import get_user_model
+
+
+@api_view(['POST'])
+def sso_exchange(request):
+    secret = getattr(settings, "CARESYNC_SSO_SECRET", "")
+    if not secret:
+        return Response({"detail": "SSO not configured"}, status=500)
+
+    token = request.data.get("token", "")
+    try:
+        raw = base64.urlsafe_b64decode(token.encode()).decode()
+        sid, exp, sig = raw.rsplit("|", 2)
+        expected = hmac.new(secret.encode(), f"{sid}|{exp}".encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected) or int(exp) < int(time.time()):
+            return Response({"detail": "invalid or expired token"}, status=401)
+    except Exception:
+        return Response({"detail": "bad token"}, status=400)
+
+    User = get_user_model()
+    user, _ = User.objects.get_or_create(
+        username=f"sc-{sid}", defaults={"role": "STUDENT"}
+    )
+    pair = CustomTokenObtainPairSerializer.get_token(user)
+    return Response({
+        "access": str(pair.access_token),
+        "refresh": str(pair),
+        "role": "STUDENT",
+        "studentId": sid,
+    })
