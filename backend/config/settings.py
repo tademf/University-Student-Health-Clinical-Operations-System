@@ -101,12 +101,17 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # ------------------------------------------------------------------
 # CUSTOM SETTINGS FOR MAU CLINIC SYSTEM
 # ------------------------------------------------------------------
-
+AUTH_USER_MODEL = 'clinic.User'
 # Allow React frontend to talk to Django
 CORS_ALLOW_ALL_ORIGINS = True
 
 # Gemini AI API Key
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
+
+# Custom JWT serializer (adds role claim)
+SIMPLE_JWT = {
+    'TOKEN_OBTAIN_SERIALIZER': 'clinic.serializers.CustomTokenObtainPairSerializer',
+}
 
 # REST Framework Configuration (JWT)
 REST_FRAMEWORK = {

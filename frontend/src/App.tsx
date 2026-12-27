@@ -13,13 +13,18 @@ import { EmergencyDispatchView } from './components/EmergencyDispatchView';
 import { StudentPortalView } from './components/StudentPortalView';
 import { NewStudentModal } from './components/NewStudentModal';
 import { ExcuseSlipModal } from './components/ExcuseSlipModal';
-
-// NEW IMPORTS FOR ADMIN
 import { LoginView } from './components/LoginView';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import { canAccessTab } from './auth/permissions';
 
 function ClinicMain() {
   const { activeTab, language } = useClinic();
+  const role = localStorage.getItem('mau_role');
+  const token = localStorage.getItem('mau_admin_token');
+  const isAdmin = role === 'ADMIN';
+
+  const canAccess = (tab: string) => canAccessTab(role, tab);
+
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [isExcuseOpen, setIsExcuseOpen] = useState(false);
   const [excuseStudentId, setExcuseStudentId] = useState<string | undefined>(undefined);
@@ -31,61 +36,57 @@ function ClinicMain() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50/70 text-slate-900 selection:bg-teal-100 selection:text-teal-900">
-      {/* Top Bar adhering to Universal Contract */}
       <Navbar onOpenRegisterModal={() => setIsRegisterOpen(true)} />
 
-      {/* Main Viewport Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {activeTab === 'DASHBOARD' && (
+        {activeTab === 'DASHBOARD' && canAccess('DASHBOARD') && (
           <DashboardView
             onOpenRegisterModal={() => setIsRegisterOpen(true)}
             onOpenExcuseModal={() => handleOpenExcuse()}
           />
         )}
 
-        {activeTab === 'TRIAGE_QUEUE' && (
+        {activeTab === 'TRIAGE_QUEUE' && canAccess('TRIAGE_QUEUE') && (
           <TriageQueueView onOpenRegisterModal={() => setIsRegisterOpen(true)} />
         )}
 
-        {activeTab === 'CONSULTATION' && (
+        {activeTab === 'CONSULTATION' && canAccess('CONSULTATION') && (
           <DoctorConsultationView onOpenExcuseModal={handleOpenExcuse} />
         )}
 
-        {activeTab === 'EXAM_CERTIFICATES' && (
+        {activeTab === 'EXAM_CERTIFICATES' && canAccess('EXAM_CERTIFICATES') && (
           <MedicalCertificateView onOpenExcuseModal={() => handleOpenExcuse()} />
         )}
 
-        {activeTab === 'LABORATORY' && (
+        {activeTab === 'LABORATORY' && canAccess('LABORATORY') && (
           <LaboratoryView />
         )}
 
-        {activeTab === 'PHARMACY' && (
+        {activeTab === 'PHARMACY' && canAccess('PHARMACY') && (
           <PharmacyView />
         )}
 
-        {activeTab === 'OBSERVATION_WARD' && (
+        {activeTab === 'OBSERVATION_WARD' && canAccess('OBSERVATION_WARD') && (
           <ObservationWardView />
         )}
 
-        {activeTab === 'CAMPUS_SURVEILLANCE' && (
+        {activeTab === 'CAMPUS_SURVEILLANCE' && canAccess('CAMPUS_SURVEILLANCE') && (
           <CampusSurveillanceView />
         )}
 
-        {activeTab === 'EMERGENCY_DISPATCH' && (
+        {activeTab === 'EMERGENCY_DISPATCH' && canAccess('EMERGENCY_DISPATCH') && (
           <EmergencyDispatchView />
         )}
 
-        {activeTab === 'STUDENT_PORTAL' && (
+        {activeTab === 'STUDENT_PORTAL' && canAccess('STUDENT_PORTAL') && (
           <StudentPortalView />
         )}
 
-        {/* --- NEW ADMIN ROUTE --- */}
-        {activeTab === 'ADMIN' && (
-          localStorage.getItem('mau_admin_token') ? <AdminDashboardView /> : <LoginView />
+        {activeTab === 'ADMIN' && (isAdmin || !token) && (
+          token ? <AdminDashboardView /> : <LoginView />
         )}
       </main>
 
-      {/* Quiet Footer with Institutional Details */}
       <footer className="border-t border-slate-200 bg-white py-6 mt-12 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -101,7 +102,6 @@ function ClinicMain() {
         </div>
       </footer>
 
-      {/* Global Modals */}
       <NewStudentModal
         isOpen={isRegisterOpen}
         onClose={() => setIsRegisterOpen(false)}

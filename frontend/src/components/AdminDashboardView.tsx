@@ -29,9 +29,10 @@ export const AdminDashboardView: React.FC = () => {
 
   const handleLogout = () => {
     localStorage.removeItem('mau_admin_token');
+    localStorage.removeItem('mau_role');
+    localStorage.removeItem('mau_active_tab');
     setActiveTab('DASHBOARD');
   };
-
   // Generic Add Function
   const handleAdd = async (modelName: string, payload: any, resetForm: () => void) => {
     await fetch(`/api/admin/generic/${modelName}/`, {

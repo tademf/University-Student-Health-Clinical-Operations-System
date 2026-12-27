@@ -1,12 +1,13 @@
 from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
+from .permissions import IsAdminRole, IsClinicalStaff, CanRegisterStudent
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from .models import *
 from .serializers import *
 from django.conf import settings
 import json
-import google.generativeai as genai
+from google import genai
 
 
 # Models the Admin Dashboard is allowed to add to and delete from
@@ -42,7 +43,7 @@ def get_all_data(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAdminRole])
 def seed_data(request):
     # Clear existing data
     Student.objects.all().delete()
@@ -78,6 +79,7 @@ def seed_data(request):
 
 
 @api_view(['POST'])
+@permission_classes([CanRegisterStudent])
 def add_student(request):
     student_id = request.data.get('studentId')
     if not student_id:
@@ -92,6 +94,7 @@ def add_student(request):
 
 
 @api_view(['POST'])
+@permission_classes([IsClinicalStaff])
 def add_to_queue(request):
     queue_id = request.data.get('id')
     if not queue_id:
@@ -106,12 +109,14 @@ def add_to_queue(request):
 
 
 @api_view(['PUT'])
+@permission_classes([IsClinicalStaff])
 def update_queue(request, pk):
     QueueEntry.objects.filter(id=pk).update(**request.data)
     return Response({'status': 'updated'})
 
 
 @api_view(['POST'])
+@permission_classes([IsClinicalStaff])
 def add_certificate(request):
     cert_id = request.data.get('id')
     if not cert_id:
@@ -126,30 +131,35 @@ def add_certificate(request):
 
 
 @api_view(['PUT'])
+@permission_classes([IsClinicalStaff])
 def update_certificate(request, pk):
     MedicalCertificate.objects.filter(id=pk).update(**request.data)
     return Response({'status': 'updated'})
 
 
 @api_view(['PUT'])
+@permission_classes([IsClinicalStaff])
 def update_bed(request, pk):
     WardBed.objects.filter(bedNumber=pk).update(**request.data)
     return Response({'status': 'updated'})
 
 
 @api_view(['PUT'])
+@permission_classes([IsClinicalStaff])
 def update_inventory(request, pk):
     InventoryItem.objects.filter(id=pk).update(**request.data)
     return Response({'status': 'updated'})
 
 
 @api_view(['PUT'])
+@permission_classes([IsClinicalStaff])
 def update_dorm(request, pk):
     CampusOutbreakZone.objects.filter(id=pk).update(**request.data)
     return Response({'status': 'updated'})
 
 
 @api_view(['PUT'])
+@permission_classes([IsClinicalStaff])
 def update_ambulance(request, pk):
     AmbulanceUnit.objects.filter(id=pk).update(**request.data)
     return Response({'status': 'updated'})
@@ -158,7 +168,7 @@ def update_ambulance(request, pk):
 # --- DYNAMIC ADMIN CRUD ENDPOINTS ---
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAdminRole])
 def add_generic_item(request, model_name):
     model = ADMIN_MODELS.get(model_name.lower())
     if not model:
@@ -177,7 +187,7 @@ def add_generic_item(request, model_name):
 
 
 @api_view(['DELETE'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAdminRole])
 def delete_generic_item(request, model_name, pk):
     model = ADMIN_MODELS.get(model_name.lower())
     if not model:
@@ -189,6 +199,7 @@ def delete_generic_item(request, model_name, pk):
 
 # --- AI ENDPOINTS ---
 @api_view(['POST'])
+@permission_classes([IsClinicalStaff])
 def clinical_analysis(request):
     data = request.data
     fallback = {
@@ -210,10 +221,12 @@ def clinical_analysis(request):
         return Response(fallback)
 
     try:
-        genai.configure(api_key=settings.GEMINI_API_KEY)
-        model = genai.GenerativeModel('gemini-1.5-flash')
+        client = genai.Client(api_key=settings.GEMINI_API_KEY)
         prompt = f"Analyze this clinical case and return ONLY JSON: {json.dumps(data)}"
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=prompt,
+        )
         text = response.text.replace('```json', '').replace('```', '').strip()
         return Response(json.loads(text))
     except Exception:
@@ -221,6 +234,7 @@ def clinical_analysis(request):
 
 
 @api_view(['POST'])
+@permission_classes([IsClinicalStaff])
 def outbreak_analysis(request):
     fallback = {
         "outbreakRiskLevel": "ELEVATED",
@@ -232,11 +246,22 @@ def outbreak_analysis(request):
         return Response(fallback)
 
     try:
-        genai.configure(api_key=settings.GEMINI_API_KEY)
-        model = genai.GenerativeModel('gemini-1.5-flash')
+        client = genai.Client(api_key=settings.GEMINI_API_KEY)
         prompt = f"Analyze dorm clusters and return ONLY JSON: {json.dumps(request.data.get('clusters', []))}"
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=prompt,
+        )
         text = response.text.replace('```json', '').replace('```', '').strip()
         return Response(json.loads(text))
     except Exception:
         return Response(fallback)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def me(request):
+    return Response({
+        'username': request.user.username,
+        'role': request.user.role,
+    })

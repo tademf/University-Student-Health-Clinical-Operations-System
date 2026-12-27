@@ -21,10 +21,27 @@ export const LoginView: React.FC = () => {
         body: JSON.stringify({ username, password })
       });
 
-      if (res.ok) {
+if (res.ok) {
         const data = await res.json();
         localStorage.setItem('mau_admin_token', data.access);
-        setActiveTab('ADMIN'); // Route to Admin Dashboard on success
+
+        const meRes = await fetch('/api/me/', {
+          headers: { Authorization: `Bearer ${data.access}` }
+        });
+        const me = await meRes.json();
+        localStorage.setItem('mau_role', me.role);
+localStorage.setItem(
+          'mau_active_tab',
+          me.role === 'ADMIN' ? 'ADMIN'
+          : me.role === 'STUDENT' ? 'STUDENT_PORTAL'
+          : me.role === 'PHARMACIST' ? 'PHARMACY'
+          : me.role === 'LAB_TECH' ? 'LABORATORY'
+          : me.role === 'DOCTOR' ? 'CONSULTATION'
+          : me.role === 'NURSE' ? 'TRIAGE_QUEUE'
+          : me.role === 'RECEPTION' ? 'TRIAGE_QUEUE'
+          : 'DASHBOARD'
+        );
+        window.location.reload();
       } else {
         setError('Invalid username or password');
       }
@@ -42,8 +59,8 @@ export const LoginView: React.FC = () => {
           <div className="h-12 w-12 bg-teal-100 rounded-full flex items-center justify-center mb-3">
             <ShieldCheck className="w-6 h-6 text-teal-800" />
           </div>
-          <h2 className="text-xl font-bold text-slate-900">Admin Login</h2>
-          <p className="text-xs text-slate-500 mt-1">Secure access to MAU CareSync Management</p>
+<h2 className="text-xl font-bold text-slate-900">Staff Login</h2>
+          <p className="text-xs text-slate-500 mt-1">Secure access to MAU CareSync</p>
         </div>
 
         {error && <div className="mb-4 text-xs font-semibold text-rose-700 bg-rose-50 p-2.5 rounded border border-rose-200 text-center">{error}</div>}
@@ -59,7 +76,7 @@ export const LoginView: React.FC = () => {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 className="w-full rounded border border-slate-200 pl-9 pr-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
-                placeholder="Enter admin username"
+              placeholder="Enter username"
               />
             </div>
           </div>

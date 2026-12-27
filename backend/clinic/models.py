@@ -1,4 +1,19 @@
 from django.db import models
+from django.contrib.auth.models import AbstractUser
+
+
+class User(AbstractUser):
+    class Role(models.TextChoices):
+        ADMIN = 'ADMIN', 'Admin'
+        DOCTOR = 'DOCTOR', 'Doctor'
+        NURSE = 'NURSE', 'Nurse'
+        PHARMACIST = 'PHARMACIST', 'Pharmacist'
+        LAB_TECH = 'LAB_TECH', 'Lab Technician'
+        RECEPTION = 'RECEPTION', 'Reception / Triage'
+        STUDENT = 'STUDENT', 'Student'
+
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.RECEPTION)
+
 
 class Student(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
@@ -15,6 +30,7 @@ class Student(models.Model):
     bloodGroup = models.CharField(max_length=5)
     allergies = models.JSONField(default=list)
 
+
 class QueueEntry(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
     ticketNumber = models.CharField(max_length=20)
@@ -29,6 +45,7 @@ class QueueEntry(models.Model):
     consultation = models.JSONField(null=True, blank=True)
     estimatedWaitMinutes = models.IntegerField()
 
+
 class InventoryItem(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
     name = models.CharField(max_length=100)
@@ -40,10 +57,12 @@ class InventoryItem(models.Model):
     expiryDate = models.CharField(max_length=20)
     dosageForm = models.CharField(max_length=50)
 
+
 class WardBed(models.Model):
     bedNumber = models.IntegerField(primary_key=True)
     status = models.CharField(max_length=20)
     currentStudent = models.JSONField(null=True, blank=True)
+
 
 class MedicalCertificate(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
@@ -71,6 +90,7 @@ class MedicalCertificate(models.Model):
     status = models.CharField(max_length=20)
     remarks = models.TextField(blank=True, null=True)
 
+
 class CampusOutbreakZone(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
     blockName = models.CharField(max_length=100)
@@ -83,6 +103,7 @@ class CampusOutbreakZone(models.Model):
     sanitationDispatched = models.BooleanField(default=False)
     waterChlorinationStatus = models.CharField(max_length=30)
     lastInspectionDate = models.CharField(max_length=50)
+
 
 class BloodDonorRecord(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
@@ -97,6 +118,7 @@ class BloodDonorRecord(models.Model):
     eligible = models.BooleanField(default=True)
     onCallAvailable = models.BooleanField(default=True)
 
+
 class AmbulanceUnit(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
     unitName = models.CharField(max_length=100)
@@ -108,6 +130,7 @@ class AmbulanceUnit(models.Model):
     status = models.CharField(max_length=30)
     currentMission = models.JSONField(null=True, blank=True)
 
+
 # --- DYNAMIC MODELS ---
 
 class Doctor(models.Model):
@@ -118,12 +141,14 @@ class Doctor(models.Model):
     def __str__(self):
         return f"{self.name} ({self.title})"
 
+
 class Department(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
     name = models.CharField(max_length=100)
 
     def __str__(self):
         return self.name
+
 
 class LabTest(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
@@ -133,12 +158,14 @@ class LabTest(models.Model):
     def __str__(self):
         return self.name
 
+
 class Hospital(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
     name = models.CharField(max_length=150)
 
     def __str__(self):
         return self.name
+
 
 class DiagnosisPreset(models.Model):
     id = models.CharField(primary_key=True, max_length=50)

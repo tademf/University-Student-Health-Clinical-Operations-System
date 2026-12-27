@@ -2,9 +2,9 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import type {
   Student, QueueEntry, InventoryItem, WardBed, MedicalCertificate, ActiveTab, TriagePriority, Vitals,
   ConsultationRecord, LabTestItem, CampusOutbreakZone, BloodDonorRecord, AmbulanceUnit, AiClinicalAssessment,
-  Doctor, Department, LabTest, Hospital, DiagnosisPreset // <-- ADDED NEW TYPES
+  Doctor, Department, LabTest, Hospital, DiagnosisPreset
 } from '../types/clinic';
-import { calculateNews2Score } from '../data/initialData'; // Only keeping the math function
+import { calculateNews2Score } from '../data/initialData';
 import { translations } from '../translations/i18n';
 import type { Language } from '../translations/i18n';
 
@@ -22,7 +22,6 @@ interface ClinicContextType {
   dormClusters: CampusOutbreakZone[];
   bloodDonors: BloodDonorRecord[];
   ambulances: AmbulanceUnit[];
-  // DYNAMIC LISTS
   doctors: Doctor[];
   departments: Department[];
   labTests: LabTest[];
@@ -58,9 +57,20 @@ interface ClinicContextType {
 
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
+const getAuthHeaders = () => {
+  const token = localStorage.getItem('mau_admin_token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguage] = useState<Language>(() => (localStorage.getItem('mau_clinic_lang') as Language) || 'en');
-  const [activeTab, setActiveTab] = useState<ActiveTab>('DASHBOARD');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>(
+    () => (localStorage.getItem('mau_active_tab') as ActiveTab) || 'DASHBOARD'
+  );
+  const setActiveTab = (tab: ActiveTab) => {
+    localStorage.setItem('mau_active_tab', tab);
+    setActiveTabState(tab);
+  };
   const [selectedQueueId, setSelectedQueueId] = useState<string | null>(null);
   const [selectedCertificate, setSelectedCertificate] = useState<MedicalCertificate | null>(null);
 
@@ -76,7 +86,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [bloodDonors, setBloodDonors] = useState<BloodDonorRecord[]>([]);
   const [ambulances, setAmbulances] = useState<AmbulanceUnit[]>([]);
 
-  // DYNAMIC STATES
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [labTests, setLabTests] = useState<LabTest[]>([]);
@@ -85,7 +94,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => { localStorage.setItem('mau_clinic_lang', language); }, [language]);
 
-  // FETCH DATA FROM DJANGO ON LOAD
   useEffect(() => {
     fetch('/api/data/')
       .then(res => res.json())
@@ -98,7 +106,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setDormClusters(data.dormClusters || []);
         setBloodDonors(data.bloodDonors || []);
         setAmbulances(data.ambulances || []);
-        // DYNAMIC DATA
         setDoctors(data.doctors || []);
         setDepartments(data.departments || []);
         setLabTests(data.labTests || []);
@@ -123,7 +130,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setDormClusters(data.dormClusters || []);
         setBloodDonors(data.bloodDonors || []);
         setAmbulances(data.ambulances || []);
-        // DYNAMIC DATA
         setDoctors(data.doctors || []);
         setDepartments(data.departments || []);
         setLabTests(data.labTests || []);
@@ -135,7 +141,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const registerStudent = (studentData: Omit<Student, 'id'>): Student => {
     const newStudent: Student = { ...studentData, id: `stu-${Date.now()}` };
     setStudents(prev => [newStudent, ...prev]);
-    fetch('/api/students/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newStudent) })
+    fetch('/api/students/', { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(newStudent) })
       .then(() => refreshData());
     return newStudent;
   };
@@ -164,14 +170,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     setQueue(prev => [newEntry, ...prev]);
     setSelectedQueueId(newEntry.id);
-    fetch('/api/queue/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newEntry) })
+    fetch('/api/queue/', { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(newEntry) })
       .then(() => refreshData());
 
     return newEntry;
   };
 
   const updateQueueOnServer = (queueId: string, updatedData: any) => {
-    fetch(`/api/queue/${queueId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updatedData) })
+    fetch(`/api/queue/${queueId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(updatedData) })
       .then(() => refreshData());
   };
 
@@ -206,7 +212,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const orderLabTests = (queueId: string, testCodes: string[]) => {
     const entry = queue.find(e => e.id === queueId);
     if (entry) {
-      // Find the test name from the dynamic labTests list
       const newLabItems: LabTestItem[] = testCodes.map(code => {
         const dynamicTest = labTests.find(t => t.code === code);
         return {
@@ -242,34 +247,34 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const issueCertificate = (certData: any): MedicalCertificate => {
     const certNum = `MAU-MED-2026-${String(840 + certificates.length + 1).padStart(4, '0')}`;
     const newCert: MedicalCertificate = { ...certData, id: `cert-${Date.now()}`, certificateNumber: certNum, issueDate: new Date().toISOString().split('T')[0], qrVerificationCode: `VERIFY-${certNum}-${Math.random().toString(16).substring(2,6).toUpperCase()}`, status: 'ACTIVE' };
-    fetch('/api/certificates/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newCert) })
+    fetch('/api/certificates/', { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(newCert) })
       .then(() => refreshData());
     return newCert;
   };
 
   const approveDeanCertificate = (certId: string, deanName: string) => {
     const stampTime = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    fetch(`/api/certificates/${certId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deanApproved: true, deanApprovedAt: stampTime, deanName }) })
+    fetch(`/api/certificates/${certId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ deanApproved: true, deanApprovedAt: stampTime, deanName }) })
       .then(() => refreshData());
   };
 
   const admitStudentToBed = (bedNumber: number, studentId: string, studentName: string, department: string, diagnosis: string, ivStatus?: string, nurseNotes?: string) => {
     const newBedData = { status: 'OCCUPIED', currentStudent: { studentId, studentName, department, admittedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), diagnosis, ivFluidStatus: ivStatus || 'Oral hydration', nurseNotes: nurseNotes || 'Resting', attendingNurse: 'Sr. Aster Worku' } };
-    fetch(`/api/beds/${bedNumber}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newBedData) })
+    fetch(`/api/beds/${bedNumber}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(newBedData) })
       .then(() => refreshData());
     const entry = queue.find(e => e.student.studentId === studentId);
     if (entry) updateQueueOnServer(entry.id, { ...entry, status: 'OBSERVATION' });
   };
 
   const dischargeBed = (bedNumber: number) => {
-    fetch(`/api/beds/${bedNumber}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'VACANT', currentStudent: null }) })
+    fetch(`/api/beds/${bedNumber}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ status: 'VACANT', currentStudent: null }) })
       .then(() => refreshData());
   };
 
   const adjustInventoryStock = (itemId: string, delta: number) => {
     const item = inventory.find(i => i.id === itemId);
     if (item) {
-      fetch(`/api/inventory/${itemId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stockQuantity: Math.max(0, item.stockQuantity + delta) }) })
+      fetch(`/api/inventory/${itemId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ stockQuantity: Math.max(0, item.stockQuantity + delta) }) })
         .then(() => refreshData());
     }
   };
@@ -279,13 +284,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (zone) {
       const nextState = !zone.sanitationDispatched;
       const updated = { ...zone, sanitationDispatched: nextState, waterChlorinationStatus: nextState ? 'VERIFIED_SAFE' : 'RE-CHLORINATING', riskLevel: nextState ? 'ELEVATED' : 'OUTBREAK_ALERT' };
-      fetch(`/api/dorms/${zoneId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).then(() => refreshData());
+      fetch(`/api/dorms/${zoneId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(updated) }).then(() => refreshData());
     }
   };
 
   const updateWaterChlorine = (zoneId: string, status: any) => {
     const zone = dormClusters.find(z => z.id === zoneId);
-    if (zone) fetch(`/api/dorms/${zoneId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...zone, waterChlorinationStatus: status }) }).then(() => refreshData());
+    if (zone) fetch(`/api/dorms/${zoneId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ ...zone, waterChlorinationStatus: status }) }).then(() => refreshData());
   };
 
   const broadcastBloodAlert = (bloodGroup: string) => {
@@ -297,13 +302,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const amb = ambulances.find(a => a.id === ambulanceId);
     if (amb) {
       const updated = { ...amb, status: 'DISPATCHED_TO_DORM', currentMission: { studentName, studentId, pickupLocation: 'Campus Health Center', destinationHospital, chiefCondition, departedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), estimatedArrival: 'In 45 Mins' } };
-      fetch(`/api/ambulances/${ambulanceId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated) }).then(() => refreshData());
+      fetch(`/api/ambulances/${ambulanceId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(updated) }).then(() => refreshData());
     }
   };
 
   const resetAmbulanceStatus = (ambulanceId: string) => {
     const amb = ambulances.find(a => a.id === ambulanceId);
-    if (amb) fetch(`/api/ambulances/${ambulanceId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...amb, status: 'STATIONED_READY', currentMission: null }) }).then(() => refreshData());
+    if (amb) fetch(`/api/ambulances/${ambulanceId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ ...amb, status: 'STATIONED_READY', currentMission: null }) }).then(() => refreshData());
   };
 
   const analyzeCaseWithAi = async (queueId: string): Promise<AiClinicalAssessment> => {
@@ -311,7 +316,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const entry = queue.find(q => q.id === queueId) || selectedQueueEntry;
     try {
       const response = await fetch('/api/ai/clinical-analysis/', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ student: entry?.student, complaint: entry?.chiefComplaintSummary, vitals: entry?.vitals, hpi: entry?.consultation?.historyOfPresentIllness, exam: entry?.consultation?.physicalExamination, provisionalDiagnosis: entry?.consultation?.provisionalDiagnosis, allergies: entry?.student.allergies })
       });
       const data = await response.json();
@@ -332,7 +337,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     <ClinicContext.Provider value={{
       language, setLanguage, t, activeTab, setActiveTab,
       students, queue, inventory, beds, certificates, dormClusters, bloodDonors, ambulances,
-      doctors, departments, labTests, hospitals, diagnoses, // <-- ADDED DYNAMIC LISTS
+      doctors, departments, labTests, hospitals, diagnoses,
       selectedQueueEntry, setSelectedQueueId, selectedCertificate, setSelectedCertificate, aiClinicalLoading, activeAiAssessment, analyzeCaseWithAi, clearAiAssessment,
       registerStudent, addToQueue, updateVitals, callToDoctor, saveConsultation, orderLabTests, updateLabResult, dispenseMedication, issueCertificate, approveDeanCertificate, admitStudentToBed, dischargeBed, adjustInventoryStock, toggleSanitationDispatch, updateWaterChlorine, broadcastBloodAlert, dispatchAmbulance, resetAmbulanceStatus
     }}>
