@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
 import { Navbar } from './components/Navbar';
 import { DashboardView } from './components/DashboardView';
@@ -18,12 +18,25 @@ import { AdminDashboardView } from './components/AdminDashboardView';
 import { canAccessTab } from './auth/permissions';
 
 function ClinicMain() {
-  const { activeTab, language } = useClinic();
+  const { activeTab, language, setActiveTab } = useClinic();
   const role = localStorage.getItem('mau_role');
   const token = localStorage.getItem('mau_admin_token');
   const isAdmin = role === 'ADMIN';
 
-  const canAccess = (tab: string) => canAccessTab(role, tab);
+  const isKiosk = new URLSearchParams(window.location.search).has('studentId');
+  const effectiveTab = isKiosk ? 'STUDENT_PORTAL' : activeTab;
+
+  useEffect(() => {
+    if (isKiosk) {
+      // ignore any stale CareSync session when embedded with ?studentId=
+      localStorage.removeItem('mau_admin_token');
+      localStorage.removeItem('mau_role');
+      setActiveTab('STUDENT_PORTAL');
+    }
+  }, [isKiosk]);
+
+  const canAccess = (tab: string) =>
+    canAccessTab(role, tab) || (isKiosk && tab === 'STUDENT_PORTAL');
 
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [isExcuseOpen, setIsExcuseOpen] = useState(false);
@@ -78,11 +91,11 @@ function ClinicMain() {
           <EmergencyDispatchView />
         )}
 
-        {activeTab === 'STUDENT_PORTAL' && canAccess('STUDENT_PORTAL') && (
+        {effectiveTab === 'STUDENT_PORTAL' && canAccess('STUDENT_PORTAL') && (
           <StudentPortalView />
         )}
 
-        {activeTab === 'ADMIN' && (isAdmin || !token) && (
+        {!isKiosk && activeTab === 'ADMIN' && (isAdmin || !token) && (
           token ? <AdminDashboardView /> : <LoginView />
         )}
       </main>

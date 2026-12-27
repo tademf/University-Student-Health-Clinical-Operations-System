@@ -17,6 +17,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenRegisterModal }) => {
   const isStaff = role !== null && role !== 'STUDENT';
   const isAdmin = role === 'ADMIN';
   const isLoggedOut = !localStorage.getItem('mau_admin_token');
+  const isKiosk = new URLSearchParams(window.location.search).has('studentId');
 
   const toggleLanguage = () => setLanguage(language === 'en' ? 'am' : 'en');
 
@@ -63,7 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenRegisterModal }) => {
     <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/95 px-6 py-3.5 backdrop-blur-md">
       <a
         href="#"
-        onClick={(e) => { e.preventDefault(); setActiveTab(getHomeTab(role)); }}
+        onClick={(e) => { e.preventDefault(); setActiveTab(isKiosk ? 'STUDENT_PORTAL' : getHomeTab(role)); }}
         className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap"
       >
         MAU CareSync
@@ -129,7 +130,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenRegisterModal }) => {
       </nav>
 
       <div className="flex items-center gap-2.5">
-        {(isAdmin || isLoggedOut) && (
+        {!isKiosk && (isAdmin || isLoggedOut) && (
           <button
             onClick={() => setActiveTab('ADMIN')}
             className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
