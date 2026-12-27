@@ -22,6 +22,7 @@ ADMIN_MODELS = {
 
 
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def get_all_data(request):
     data = {
         'students': StudentSerializer(Student.objects.all(), many=True).data,

@@ -42,15 +42,22 @@ function ClinicMain() {
           localStorage.setItem('mau_admin_token', data.access);
           localStorage.setItem('mau_role', 'STUDENT');
           setActiveTab('STUDENT_PORTAL');
+          // strip ?token= so the exchange doesn't loop, then reload so
+          // ClinicContext's mount fetch runs with the token in localStorage
+          params.delete('token');
+          const qs = params.toString();
+          window.history.replaceState({}, '', `${window.location.pathname}${qs ? '?' + qs : ''}`);
+          window.location.reload();
         })
         .catch(() => {
           localStorage.removeItem('mau_admin_token');
           localStorage.removeItem('mau_role');
           setActiveTab('STUDENT_PORTAL');
         });
-    } else {
-      localStorage.removeItem('mau_admin_token');
+    } else if (!localStorage.getItem('mau_admin_token')) {
       localStorage.removeItem('mau_role');
+      setActiveTab('STUDENT_PORTAL');
+    } else {
       setActiveTab('STUDENT_PORTAL');
     }
   }, [isKiosk]);

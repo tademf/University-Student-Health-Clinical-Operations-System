@@ -95,7 +95,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => { localStorage.setItem('mau_clinic_lang', language); }, [language]);
 
   useEffect(() => {
-    fetch('/api/data/')
+   fetch('/api/data/', { headers: { ...getAuthHeaders() } })
       .then(res => res.json())
       .then(data => {
         setStudents(data.students || []);
@@ -119,7 +119,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const selectedQueueEntry = queue.find(q => q.id === selectedQueueId) || queue[0] || null;
 
   const refreshData = () => {
-    fetch('/api/data/')
+   fetch('/api/data/', { headers: { ...getAuthHeaders() } })
       .then(res => res.json())
       .then(data => {
         setStudents(data.students || []);

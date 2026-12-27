@@ -180,7 +180,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenRegisterModal }) => {
           <span>{language === 'en' ? 'አማርኛ' : 'English'}</span>
         </button>
 
-        {!isLoggedOut && (
+        {!isKiosk && !isLoggedOut && (
           <button
             onClick={() => {
               localStorage.removeItem('mau_admin_token');
