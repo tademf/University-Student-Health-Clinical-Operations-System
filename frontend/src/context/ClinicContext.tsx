@@ -27,7 +27,7 @@ interface ClinicContextType {
   labTests: LabTest[];
   hospitals: Hospital[];
   diagnoses: DiagnosisPreset[];
-  refreshData: () => void;
+refreshData: () => Promise<void>;
   selectedQueueEntry: QueueEntry | null;
   setSelectedQueueId: (id: string | null) => void;
   selectedCertificate: MedicalCertificate | null;
@@ -36,13 +36,24 @@ interface ClinicContextType {
   activeAiAssessment: AiClinicalAssessment | null;
   analyzeCaseWithAi: (queueId: string) => Promise<AiClinicalAssessment>;
   clearAiAssessment: () => void;
-  registerStudent: (student: Omit<Student, 'id'>) => Student;
-  addToQueue: (studentOrId: Student | string, priority: TriagePriority, complaint: string, vitals?: Vitals) => QueueEntry;
-  updateVitals: (queueId: string, vitals: Vitals) => void;
-  callToDoctor: (queueId: string, doctorRoom: string) => void;
+registerStudent: (student: Omit<Student, 'id'>) => Promise<Student>;
+addToQueue: (
+  studentOrId: Student | string,
+  priority: TriagePriority,
+  complaint: string,
+  vitals?: Vitals
+) => Promise<QueueEntry>;
+updateVitals: (queueId: string, vitals: Vitals) => Promise<void>;  callToDoctor: (queueId: string, doctorRoom: string) => void;
   saveConsultation: (queueId: string, record: Partial<ConsultationRecord>) => void;
   orderLabTests: (queueId: string, testCodes: string[]) => void;
-  updateLabResult: (queueId: string, testCode: string, resultValue: string, flag: 'NORMAL' | 'HIGH' | 'LOW' | 'POSITIVE' | 'NEGATIVE', notes?: string) => void;
+updateLabResult: (
+  queueId: string,
+  testCode: string,
+  resultValue: string,
+  flag: 'NORMAL' | 'HIGH' | 'LOW' | 'POSITIVE' | 'NEGATIVE',
+  notes?: string,
+  reason?: string
+) => Promise<void>;
   dispenseMedication: (queueId: string, prescriptionId: string, pharmacistName: string) => void;
   issueCertificate: (certData: Omit<MedicalCertificate, 'id' | 'certificateNumber' | 'issueDate' | 'qrVerificationCode' | 'status'>) => MedicalCertificate;
   approveDeanCertificate: (certId: string, deanName: string) => void;
@@ -66,7 +77,9 @@ const getAuthHeaders = () => {
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguage] = useState<Language>(() => (localStorage.getItem('mau_clinic_lang') as Language) || 'en');
   const [activeTab, setActiveTabState] = useState<ActiveTab>(
-    () => (localStorage.getItem('mau_active_tab') as ActiveTab) || 'DASHBOARD'
+    () =>
+      (localStorage.getItem('mau_active_tab') as ActiveTab) ||
+      (localStorage.getItem('mau_admin_token') ? 'DASHBOARD' : 'ADMIN')
   );
   const setActiveTab = (tab: ActiveTab) => {
     localStorage.setItem('mau_active_tab', tab);
@@ -95,10 +108,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => { localStorage.setItem('mau_clinic_lang', language); }, [language]);
 
-  useEffect(() => {
-   fetch('/api/data/', { headers: { ...getAuthHeaders() } })
-      .then(res => res.json())
-      .then(data => {
+useEffect(() => {
+  fetch('/api/data/', { headers: getAuthHeaders() })
+    .then(async res => {
+      if (!res.ok) {
+        throw new Error(`Data loading failed: ${res.status}`);
+      }
+      return res.json();
+    })
+    .then(data => {
         setStudents(data.students || []);
         setQueue(data.queue || []);
         setInventory(data.inventory || []);
@@ -119,76 +137,283 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const t = translations[language];
   const selectedQueueEntry = queue.find(q => q.id === selectedQueueId) || queue[0] || null;
 
-  const refreshData = () => {
-   fetch('/api/data/', { headers: { ...getAuthHeaders() } })
-      .then(res => res.json())
-      .then(data => {
-        setStudents(data.students || []);
-        setQueue(data.queue || []);
-        setInventory(data.inventory || []);
-        setBeds(data.beds || []);
-        setCertificates(data.certificates || []);
-        setDormClusters(data.dormClusters || []);
-        setBloodDonors(data.bloodDonors || []);
-        setAmbulances(data.ambulances || []);
-        setDoctors(data.doctors || []);
-        setDepartments(data.departments || []);
-        setLabTests(data.labTests || []);
-        setHospitals(data.hospitals || []);
-        setDiagnoses(data.diagnoses || []);
-      });
-  };
+const refreshData = async () => {
+  const response = await fetch('/api/data/', {
+    headers: getAuthHeaders()
+  });
 
-  const registerStudent = (studentData: Omit<Student, 'id'>): Student => {
-    const newStudent: Student = { ...studentData, id: `stu-${Date.now()}` };
-    setStudents(prev => [newStudent, ...prev]);
-    fetch('/api/students/', { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(newStudent) })
-      .then(() => refreshData());
-    return newStudent;
-  };
+  if (!response.ok) {
+    throw new Error(`Data refresh failed: ${response.status}`);
+  }
 
-  const addToQueue = (studentOrId: Student | string, priority: TriagePriority, complaint: string, vitals?: Vitals): QueueEntry => {
-    let student: Student | undefined;
+  const data = await response.json();
 
-    if (typeof studentOrId === 'string') {
-      student = students.find(s => s.id === studentOrId || s.studentId === studentOrId);
-    } else {
-      student = studentOrId;
+  setStudents(data.students || []);
+  setQueue(data.queue || []);
+  setInventory(data.inventory || []);
+  setBeds(data.beds || []);
+  setCertificates(data.certificates || []);
+  setDormClusters(data.dormClusters || []);
+  setBloodDonors(data.bloodDonors || []);
+  setAmbulances(data.ambulances || []);
+  setDoctors(data.doctors || []);
+  setDepartments(data.departments || []);
+  setLabTests(data.labTests || []);
+  setHospitals(data.hospitals || []);
+  setDiagnoses(data.diagnoses || []);
+};
+  const registerStudent = async (
+    studentData: Omit<Student, 'id'>
+  ): Promise<Student> => {
+    const response = await fetch('/api/students/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(studentData),
+    });
+
+    const responseData = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      const errorMessage =
+        responseData.studentId?.[0] ||
+        responseData.error ||
+        responseData.detail ||
+        JSON.stringify(responseData);
+
+      throw new Error(
+        `Student registration failed (${response.status}): ${errorMessage}`
+      );
     }
 
-    if (!student) throw new Error('Student not found');
-
-    const nextTicketNum = `Q-${100 + queue.length + 1}`;
-    const news2 = calculateNews2Score(vitals);
-    const newEntry: QueueEntry = {
-      id: `q-${Date.now()}`, ticketNumber: nextTicketNum, student, vitals, news2,
-      priority: news2.riskLevel === 'HIGH' ? 'EMERGENCY' : priority,
-      status: vitals ? 'TRIAGED' : 'WAITING_TRIAGE',
-      chiefComplaintSummary: complaint,
-      arrivedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      estimatedWaitMinutes: priority === 'EMERGENCY' || news2.riskLevel === 'HIGH' ? 0 : priority === 'URGENT' ? 8 : 18
+    const registeredStudent: Student = {
+      ...studentData,
+      id: responseData.id,
     };
 
-    setQueue(prev => [newEntry, ...prev]);
-    setSelectedQueueId(newEntry.id);
-    fetch('/api/queue/', { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(newEntry) })
-      .then(() => refreshData());
-
-    return newEntry;
-  };
-
-  const updateQueueOnServer = (queueId: string, updatedData: any) => {
-    fetch(`/api/queue/${queueId}/`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(updatedData) })
-      .then(() => refreshData());
-  };
-
-  const updateVitals = (queueId: string, vitals: Vitals) => {
-    const news2 = calculateNews2Score(vitals);
-    const entry = queue.find(e => e.id === queueId);
-    if (entry) {
-      const updated = { ...entry, vitals, news2, priority: news2.riskLevel === 'HIGH' ? 'EMERGENCY' : entry.priority, status: entry.status === 'WAITING_TRIAGE' ? 'TRIAGED' : entry.status };
-      updateQueueOnServer(queueId, updated);
+    try {
+      await refreshData();
+    } catch (error) {
+      console.error(
+        'Student registered, but data refresh failed:',
+        error
+      );
     }
+
+    setStudents(prev => [
+      registeredStudent,
+      ...prev.filter(
+        student => student.studentId !== registeredStudent.studentId
+      ),
+    ]);
+
+    return registeredStudent;
+  };
+
+
+
+const addToQueue = async (
+  studentOrId: Student | string,
+  priority: TriagePriority,
+  complaint: string,
+  vitals?: Vitals
+): Promise<QueueEntry> => {
+  const role = localStorage.getItem('mau_role');
+  const isStudent = role === 'STUDENT';
+
+  let payload: Record<string, unknown>;
+
+  if (isStudent) {
+    // Backend identifies the student from the authenticated account.
+    payload = {
+      chiefComplaintSummary: complaint,
+      priority,
+      vitals: vitals || null
+    };
+  } else {
+    // Staff must select an existing student.
+    const student = typeof studentOrId === 'string'
+      ? students.find(
+          s => s.id === studentOrId || s.studentId === studentOrId
+        )
+      : studentOrId;
+
+    if (!student) {
+      throw new Error('Student not found');
+    }
+
+    const news2 = vitals
+      ? calculateNews2Score(vitals)
+      : undefined;
+
+const maxTicket = queue.reduce((max, item) => {
+      const match = /^Q-(\d+)$/i.exec(item.ticketNumber || '');
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 100);
+
+    const computedPriority: TriagePriority =
+      news2?.riskLevel === 'HIGH' ? 'EMERGENCY' : priority;
+
+const generatedQueueId = `q-${Date.now()}`;
+
+    payload = {
+      student: {
+        studentId: student.studentId,
+        fullName: student.fullName,
+        fullNameAmharic: student.fullNameAmharic,
+        department: student.department,
+        yearOfStudy: student.yearOfStudy,
+      },
+      chiefComplaintSummary: complaint,
+      priority: computedPriority,
+      vitals: vitals ?? null,
+    };
+  }
+
+  const response = await fetch('/api/queue/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders()
+    },
+    body: JSON.stringify(payload)
+  });
+
+  const responseText = await response.text();
+
+  let responseData: any = {};
+
+try {
+    responseData = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    const isHtml =
+      responseText.trim().toLowerCase().startsWith('<!doctype html') ||
+      responseText.trim().toLowerCase().startsWith('<html');
+    responseData = {
+      rawResponse: isHtml
+        ? 'Internal server error. Check the backend console traceback.'
+        : responseText,
+    };
+  }
+
+  if (!response.ok) {
+    console.error('Queue submission failed:', {
+      status: response.status,
+      statusText: response.statusText,
+      response: responseData,
+      submittedPayload: payload,
+    });
+
+    const errorMessage =
+      responseData.error ||
+      responseData.detail ||
+      responseData.message ||
+      responseData.rawResponse ||
+      JSON.stringify(responseData);
+
+    throw new Error(
+      `Queue submission failed (${response.status}): ${errorMessage}`
+    );
+  }
+
+  const newEntry = responseData as QueueEntry;
+
+  setQueue(prev => [
+    newEntry,
+    ...prev.filter(entry => entry.id !== newEntry.id)
+  ]);
+
+  setSelectedQueueId(newEntry.id);
+
+  return newEntry;
+};
+
+const updateQueueOnServer = (queueId: string, updatedData: any) => {
+  const allowedFields = [
+    'vitals',
+    'news2',
+    'priority',
+    'status',
+    'doctorRoom',
+    'consultation',
+    'estimatedWaitMinutes',
+  ] as const;
+
+  const payload = Object.fromEntries(
+    allowedFields
+      .filter(field => updatedData[field] !== undefined)
+      .map(field => [field, updatedData[field]])
+  );
+
+  fetch(`/api/queue/${encodeURIComponent(queueId)}/`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(payload),
+  })
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`Queue update failed: ${response.status}`);
+      }
+      return refreshData();
+    })
+    .catch(error => {
+      console.error('Queue update error:', error);
+    });
+};
+
+  const updateVitals = async (
+    queueId: string,
+    vitals: Vitals
+  ): Promise<void> => {
+    const entry = queue.find(e => e.id === queueId);
+
+    if (!entry) {
+      throw new Error('Queue entry not found.');
+    }
+
+    const news2 = calculateNews2Score(vitals);
+
+    const updated = {
+      vitals,
+      news2,
+      priority:
+        news2.riskLevel === 'HIGH'
+          ? 'EMERGENCY'
+          : entry.priority,
+      status:
+        entry.status === 'WAITING_TRIAGE'
+          ? 'TRIAGED'
+          : entry.status,
+    };
+
+    const response = await fetch(
+      `/api/queue/${encodeURIComponent(queueId)}/`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify(updated),
+      }
+    );
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        data.error ||
+        data.detail ||
+        `Vital signs could not be saved (${response.status}).`
+      );
+    }
+
+    await refreshData();
   };
 
   const callToDoctor = (queueId: string, doctorRoom: string) => {
@@ -227,22 +452,65 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
-  const updateLabResult = (queueId: string, testCode: string, resultValue: string, flag: 'NORMAL' | 'HIGH' | 'LOW' | 'POSITIVE' | 'NEGATIVE', notes?: string) => {
-    const entry = queue.find(e => e.id === queueId);
-    if (entry && entry.consultation) {
-      const updatedLabs = entry.consultation.labTests.map(t => t.testCode === testCode ? { ...t, status: 'COMPLETED' as const, resultValue, flag, testedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), technicianNotes: notes } : t);
-      const allCompleted = updatedLabs.every(l => l.status === 'COMPLETED');
-      updateQueueOnServer(queueId, { ...entry, status: allCompleted ? 'WITH_DOCTOR' : entry.status, consultation: { ...entry.consultation, labTests: updatedLabs } });
-    }
-  };
+  const updateLabResult = async (
+    queueId: string,
+    testCode: string,
+    resultValue: string,
+    flag: 'NORMAL' | 'HIGH' | 'LOW' | 'POSITIVE' | 'NEGATIVE',
+    notes?: string,
+    reason?: string
+  ): Promise<void> => {
+    const response = await fetch(
+      `/api/queue/${encodeURIComponent(queueId)}/lab-result/`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify({
+          testCode,
+          resultValue,
+          flag,
+          technicianNotes: notes || '',
+          ...(reason ? { reason: reason.trim() } : {}),
+        }),
+      }
+    );
 
-  const dispenseMedication = (queueId: string, prescriptionId: string, pharmacistName: string) => {
-    const entry = queue.find(e => e.id === queueId);
-    if (entry && entry.consultation) {
-      const updatedRx = entry.consultation.prescriptions.map(rx => rx.id === prescriptionId ? { ...rx, dispensed: true, dispensedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), pharmacistName } : rx);
-      const allDispensed = updatedRx.every(rx => rx.dispensed);
-      updateQueueOnServer(queueId, { ...entry, status: allDispensed ? 'DISCHARGED' : entry.status, consultation: { ...entry.consultation, prescriptions: updatedRx } });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || `Laboratory update failed: ${response.status}`
+      );
     }
+
+    await refreshData();
+  };
+  const dispenseMedication = (
+    queueId: string,
+    prescriptionId: string,
+    _pharmacistName: string
+  ) => {
+    fetch(`/api/queue/${encodeURIComponent(queueId)}/dispense/`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify({ prescriptionId }),
+    })
+      .then(async response => {
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || `Medication dispensing failed: ${response.status}`);
+        }
+        await refreshData();
+      })
+      .catch(error => {
+        console.error('Medication dispensing error:', error);
+      });
   };
 
   const issueCertificate = (certData: any): MedicalCertificate => {

@@ -3,7 +3,7 @@ import { useClinic } from '../context/ClinicContext';
 import {
   Plus, Trash2, UserCog, Building2, FlaskConical,
   Hospital as HospitalIcon, Stethoscope, ShieldAlert,
-  Loader2, CheckCircle2, AlertCircle,
+  Loader2, CheckCircle2, AlertCircle, UserPlus,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -18,16 +18,22 @@ interface ConfirmState {
   label: string;
 }
 
-export const AdminDashboardView: React.FC = () => {
+interface AdminDashboardViewProps {
+  onOpenRegisterModal: () => void;
+}
+
+export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
+  onOpenRegisterModal,
+}) => {
   const {
     doctors, departments, labTests, hospitals, diagnoses,
     refreshData,
   } = useClinic();
 
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [busyModel, setBusyModel] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<ConfirmState | null>(null);
-
+const [busyModel, setBusyModel] = useState<string | null>(null);
+const [deleting, setDeleting] = useState(false);
+const [confirmDelete, setConfirmDelete] = useState<ConfirmState | null>(null);
   const [docName, setDocName] = useState('');
   const [docTitle, setDocTitle] = useState('');
   const [deptName, setDeptName] = useState('');
@@ -50,46 +56,110 @@ export const AdminDashboardView: React.FC = () => {
     reset: () => void,
     label: string,
   ) => {
+    // Prevent duplicate submissions for the same model.
+    if (busyModel === modelName) return;
+
+    if (!token) {
+      showToast({
+        type: 'error',
+        message: 'Your session has expired. Please log in again.',
+      });
+      return;
+    }
+
     setBusyModel(modelName);
+
     try {
+      // Remove unnecessary spaces from text fields.
+      const cleanPayload = Object.fromEntries(
+        Object.entries(payload).map(([key, value]) => [
+          key,
+          typeof value === 'string' ? value.trim() : value,
+        ]),
+      );
+
       const res = await fetch(`/api/admin/generic/${modelName}/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ id: `${modelName}-${Date.now()}`, ...payload }),
+        body: JSON.stringify({
+          id: `${modelName}-${Date.now()}`,
+          ...cleanPayload,
+        }),
       });
+
       if (!res.ok) {
         let detail = `Add failed (${res.status})`;
+
         try {
-          const j = await res.json();
-          detail = j.error || detail;
-        } catch { /* ignore */ }
+          const data = await res.json();
+          detail = data.error || data.detail || detail;
+        } catch {
+          // Keep the default error message.
+        }
+
         throw new Error(detail);
       }
+
       reset();
-      refreshData();
-      showToast({ type: 'success', message: `${label} added` });
-    } catch (e: any) {
-      showToast({ type: 'error', message: e?.message || 'Could not add item' });
+      await refreshData();
+
+      showToast({
+        type: 'success',
+        message: `${label} added successfully`,
+      });
+    } catch (e: unknown) {
+      showToast({
+        type: 'error',
+        message: e instanceof Error ? e.message : 'Could not add item',
+      });
     } finally {
       setBusyModel(null);
     }
   };
 
   const handleDelete = async (modelName: string, id: string, label: string) => {
-    setConfirmDelete(null);
-    try {
-      const res = await fetch(`/api/admin/generic/${modelName}/${id}/`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+    if (deleting) return;
+
+    if (!token) {
+      showToast({
+        type: 'error',
+        message: 'Your session has expired. Please log in again.',
       });
-      if (!res.ok) throw new Error(`Delete failed (${res.status})`);
-      refreshData();
-      showToast({ type: 'success', message: `${label} removed` });
-    } catch (e: any) {
-      showToast({ type: 'error', message: e?.message || 'Could not delete item' });
+      return;
+    }
+
+    setDeleting(true);
+
+    try {
+      const res = await fetch(
+        `/api/admin/generic/${modelName}/${encodeURIComponent(id)}/`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+
+      if (!res.ok) {
+        throw new Error(`Delete failed (${res.status})`);
+      }
+
+      setConfirmDelete(null);
+      await refreshData();
+
+      showToast({
+        type: 'success',
+        message: `${label} removed successfully`,
+      });
+    } catch (e: unknown) {
+      showToast({
+        type: 'error',
+        message: e instanceof Error ? e.message : 'Could not delete item',
+      });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -114,50 +184,112 @@ export const AdminDashboardView: React.FC = () => {
 
       {/* Confirm delete dialog */}
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deleting) {
+              setConfirmDelete(null);
+            }
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-dialog-title"
+            aria-describedby="delete-dialog-description"
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"
+          >
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
                 <Trash2 className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Remove item?</h3>
-                <p className="mt-1 text-xs text-slate-500">
+                <h3
+                  id="delete-dialog-title"
+                  className="text-sm font-bold text-slate-900"
+                >
+                  Remove item?
+                </h3>
+                <p
+                  id="delete-dialog-description"
+                  className="mt-1 text-xs text-slate-500"
+                >
                   <strong className="text-slate-700">{confirmDelete.label}</strong> will be permanently deleted. This cannot be undone.
                 </p>
               </div>
             </div>
             <div className="mt-6 flex justify-end gap-2">
               <button
+                disabled={deleting}
                 onClick={() => setConfirmDelete(null)}
-                className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
+                disabled={deleting}
                 onClick={() => handleDelete(confirmDelete.model, confirmDelete.id, confirmDelete.label)}
-                className="rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+                className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Remove
+                {deleting ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Removing...
+                  </>
+                ) : (
+                  'Remove'
+                )}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Header */}
-      <div className="border-b border-slate-200 pb-5">
-        <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-800 text-white">
-            <ShieldAlert className="h-4 w-4" />
+      {/* Professional Admin Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+        <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-teal-500/5 blur-3xl" />
+
+        <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div>
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-teal-100 bg-teal-50 px-3 py-1">
+              <ShieldAlert className="h-3.5 w-3.5 text-teal-700" />
+              <span className="text-[10px] font-bold uppercase tracking-widest text-teal-800">
+                Administration Control Center
+              </span>
+            </div>
+
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+              System Administration
+            </h1>
+
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500">
+              Manage the core clinical system resources, including doctors,
+              departments, laboratory tests, referral hospitals, and diagnosis
+              presets.
+            </p>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            System Administration
-          </h1>
+
+          <div className="flex w-full shrink-0 flex-col gap-3 sm:w-auto sm:items-end">
+            <button
+              type="button"
+              onClick={onOpenRegisterModal}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-800 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-2 sm:w-auto"
+            >
+              <UserPlus className="h-4 w-4" />
+              Register Student
+            </button>
+
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-800 text-white">
+                <ShieldAlert className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-800">Administrator</p>
+                <p className="text-[10px] text-slate-500">System management</p>
+              </div>
+            </div>
+          </div>
         </div>
-        <p className="mt-1.5 max-w-2xl text-xs text-slate-500">
-          Dynamically manage lookup tables used across the clinical console — doctors, departments, lab tests, referral hospitals and diagnosis presets — without touching any code.
-        </p>
       </div>
 
       {/* Stats row */}
@@ -331,15 +463,25 @@ export const AdminDashboardView: React.FC = () => {
 const StatCard: React.FC<{ icon: LucideIcon; label: string; value: number; tint: string }> = ({
   icon: Icon, label, value, tint,
 }) => (
-  <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${tint}`}>
-      <Icon className="h-5 w-5" />
-    </div>
-    <div className="min-w-0">
-      <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-        {label}
-      </p>
-      <p className="text-xl font-bold leading-tight text-slate-900">{value}</p>
+  <div className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-teal-200 hover:shadow-lg hover:shadow-slate-200/60">
+    <div className="absolute -right-5 -top-5 h-20 w-20 rounded-full bg-slate-50 transition-transform duration-300 group-hover:scale-150" />
+
+    <div className="relative flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+          {label}
+        </p>
+        <p className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">
+          {value}
+        </p>
+        <p className="mt-1 text-[10px] font-medium text-slate-400">
+          Registered records
+        </p>
+      </div>
+
+      <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border transition-transform duration-300 group-hover:scale-110 ${tint}`}>
+        <Icon className="h-5 w-5" />
+      </div>
     </div>
   </div>
 );
@@ -352,8 +494,10 @@ const ManagerCard: React.FC<{
   className?: string;
   children: React.ReactNode;
 }> = ({ icon: Icon, tint, title, count, className = '', children }) => (
-  <div className={`flex flex-col space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm ${className}`}>
-    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+<div
+  className={`group flex flex-col space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-teal-200 hover:shadow-lg hover:shadow-slate-200/60 ${className}`}
+>
+      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
       <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
         <Icon className={`h-4 w-4 ${tint}`} />
         {title}
@@ -383,39 +527,88 @@ const ItemList: React.FC<{
   emptyText?: string;
   gridCols?: 1 | 2;
 }> = ({ items, onDelete, emptyText = 'Nothing yet', gridCols = 1 }) => {
+  const [query, setQuery] = useState('');
+
+  const filteredItems = items.filter((item) => {
+    const search = query.trim().toLowerCase();
+
+    return (
+      item.primary.toLowerCase().includes(search) ||
+      (item.secondary || '').toLowerCase().includes(search)
+    );
+  });
+
   if (items.length === 0) {
     return (
-      <p className="py-6 text-center text-xs text-slate-400">{emptyText}</p>
+      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-7 text-center">
+        <p className="text-xs font-medium text-slate-500">{emptyText}</p>
+      </div>
     );
   }
+
   return (
-    <div
-      className={
-        gridCols === 2
-          ? 'grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2'
-          : 'max-h-64 space-y-2 overflow-y-auto pr-1'
-      }
-    >
-      {items.map((it) => (
-        <div
-          key={it.id}
-          className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs transition hover:bg-slate-100/70"
-        >
-          <div className="min-w-0 flex-1">
-            <span className="block truncate font-semibold text-slate-800">{it.primary}</span>
-            {it.secondary && (
-              <span className="block truncate text-[11px] text-slate-500">{it.secondary}</span>
-            )}
-          </div>
-          <button
-            onClick={() => onDelete(it.id, it.primary)}
-            aria-label={`Delete ${it.primary}`}
-            className="shrink-0 rounded p-1 text-rose-500 transition hover:bg-rose-50 hover:text-rose-700"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+    <div className="space-y-3">
+      <div className="relative">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search records..."
+          aria-label="Search records"
+          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-500/10"
+        />
+      </div>
+
+      {filteredItems.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center">
+          <p className="text-xs font-semibold text-slate-500">
+            No matching records found
+          </p>
+          <p className="mt-1 text-[11px] text-slate-400">
+            Try another search term.
+          </p>
         </div>
-      ))}
+      ) : (
+        <div
+          className={
+            gridCols === 2
+              ? 'grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2'
+              : 'max-h-64 space-y-2 overflow-y-auto pr-1'
+          }
+        >
+          {filteredItems.map((it) => (
+            <div
+              key={it.id}
+              className="group flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-white px-3 py-2.5 text-xs transition-all duration-200 hover:border-teal-200 hover:bg-teal-50/30 hover:shadow-sm"
+            >
+              <div className="min-w-0 flex-1">
+                <span className="block truncate font-semibold text-slate-800">
+                  {it.primary}
+                </span>
+
+                {it.secondary && (
+                  <span className="mt-0.5 block truncate text-[11px] text-slate-500">
+                    {it.secondary}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onDelete(it.id, it.primary)}
+                aria-label={`Delete ${it.primary}`}
+                className="shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <p className="text-right text-[10px] font-medium text-slate-400">
+        Showing {filteredItems.length} of {items.length} records
+      </p>
     </div>
   );
 };

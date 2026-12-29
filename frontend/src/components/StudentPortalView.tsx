@@ -30,8 +30,10 @@ export const StudentPortalView: React.FC = () => {
     t
   } = useClinic();
 
-  const [activeStudentId, setActiveStudentId] = useState<string>(students[0]?.studentId || '');
-  const [forcedStudentId, setForcedStudentId] = useState<string | null>(null);
+const [activeStudentId, setActiveStudentId] = useState<string>(students[0]?.studentId || '');
+const [forcedStudentId, setForcedStudentId] = useState<string | null>(null);
+
+const isStudentAccount = localStorage.getItem('mau_role') === 'STUDENT';
   const [showSelfCheckIn, setShowSelfCheckIn] = useState(false);
 
   useEffect(() => {
@@ -44,8 +46,8 @@ export const StudentPortalView: React.FC = () => {
   }, []);
 
   // Self check-in form
-  const [complaintText, setComplaintText] = useState('Severe cramp, headache, and inability to concentrate on morning exam');
-  const [selectedSeverity, setSelectedSeverity] = useState<TriagePriority>('URGENT');
+const [complaintText, setComplaintText] = useState('');
+const [selectedSeverity, setSelectedSeverity] = useState<TriagePriority>('STANDARD');
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
   const currentStudent = forcedStudentId
@@ -87,7 +89,7 @@ export const StudentPortalView: React.FC = () => {
           </div>
 
           {/* Student Selector Switcher */}
-          {!forcedStudentId && (
+       {!forcedStudentId && !isStudentAccount && (
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
                 {language === 'am' ? 'ተማሪ ምረጥ:' : 'Switch Student:'}
@@ -132,9 +134,9 @@ export const StudentPortalView: React.FC = () => {
                 <span className="text-xs font-mono tracking-widest text-teal-300 uppercase">
                   MAU Student Health Pass
                 </span>
-                <span className="text-[10px] bg-teal-800/80 text-teal-100 font-bold px-2 py-0.5 rounded">
-                  VERIFIED
-                </span>
+<span className="text-[10px] bg-teal-800/80 text-teal-100 font-bold px-2 py-0.5 rounded">
+  STUDENT PROFILE
+</span>
               </div>
 
               <div className="mt-4 space-y-1">
@@ -170,8 +172,10 @@ export const StudentPortalView: React.FC = () => {
                 <QrCode className="h-full w-full" />
               </div>
               <div className="text-[10px] space-y-0.5 text-slate-300 font-mono">
-                <div className="font-bold text-white">ID-TOKEN-{currentStudent.studentId.replace(/\//g, '')}</div>
-                <div>Valid for Clinic Access & Exam Makeups</div>
+<div className="font-bold text-white">
+  STUDENT ID: {currentStudent.studentId}
+</div>
+<div>Student identification reference</div>
               </div>
             </div>
           </div>
@@ -260,7 +264,9 @@ export const StudentPortalView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-700">Severity Assessment</label>
+                <label className="font-semibold text-slate-700">
+  Self-reported urgency (clinic staff will assess your condition)
+</label>
                     <div className="mt-1 flex items-center gap-2">
                       {(['STANDARD', 'URGENT', 'EMERGENCY'] as TriagePriority[]).map(sev => (
                         <button

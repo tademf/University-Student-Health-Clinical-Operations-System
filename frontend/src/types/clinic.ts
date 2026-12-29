@@ -15,7 +15,7 @@ export interface Vitals {
   bpDiastolic: number;
   pulseRate: number;
   temperature: number;
-  weight: number;
+  weight?: number | null;
   spo2: number;
   painScale: number;
   respiratoryRate?: number;
@@ -270,6 +270,7 @@ export interface DiagnosisPreset {
 // --- UPDATED ACTIVE TAB ---
 export type ActiveTab =
   | 'DASHBOARD'
+  | 'RECEPTION'
   | 'TRIAGE_QUEUE'
   | 'CONSULTATION'
   | 'EXAM_CERTIFICATES'

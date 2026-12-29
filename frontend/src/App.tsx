@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
 import { Navbar } from './components/Navbar';
 import { DashboardView } from './components/DashboardView';
+import { ReceptionDashboardView } from './components/ReceptionDashboardView';
 import { TriageQueueView } from './components/TriageQueueView';
 import { DoctorConsultationView } from './components/DoctorConsultationView';
 import { MedicalCertificateView } from './components/MedicalCertificateView';
@@ -24,8 +25,19 @@ function ClinicMain() {
   const isAdmin = role === 'ADMIN';
 
   const isKiosk = new URLSearchParams(window.location.search).has('studentId');
+  const isLoginPage = !isKiosk && !token;
   const effectiveTab = isKiosk ? 'STUDENT_PORTAL' : activeTab;
-
+  // Self-heal: a saved tab with no valid session → show login (non-kiosk only)
+  useEffect(() => {
+    if (isKiosk) return;
+    const hasToken = !!localStorage.getItem('mau_admin_token');
+    const hasRole = !!localStorage.getItem('mau_role');
+    if (!hasToken && (hasRole || activeTab !== 'ADMIN')) {
+      localStorage.removeItem('mau_role');
+      localStorage.removeItem('mau_active_tab');
+      setActiveTab('ADMIN');
+    }
+  }, [isKiosk, activeTab]);
   useEffect(() => {
     if (!isKiosk) return;
     const params = new URLSearchParams(window.location.search);
@@ -76,9 +88,20 @@ function ClinicMain() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50/70 text-slate-900 selection:bg-teal-100 selection:text-teal-900">
-      <Navbar onOpenRegisterModal={() => setIsRegisterOpen(true)} />
-
+      {!isLoginPage && (
+        <Navbar onOpenRegisterModal={() => setIsRegisterOpen(true)} />
+      )}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {!isKiosk && !token && activeTab !== 'ADMIN' ? (
+          <LoginView />
+        ) : (
+          <>
+        {activeTab === 'RECEPTION' && canAccess('RECEPTION') && (
+          <ReceptionDashboardView
+            onOpenRegisterModal={() => setIsRegisterOpen(true)}
+          />
+        )}
+
         {activeTab === 'DASHBOARD' && canAccess('DASHBOARD') && (
           <DashboardView
             onOpenRegisterModal={() => setIsRegisterOpen(true)}
@@ -123,10 +146,19 @@ function ClinicMain() {
         )}
 
         {!isKiosk && activeTab === 'ADMIN' && (isAdmin || !token) && (
-          token ? <AdminDashboardView /> : <LoginView />
+          token ? (
+            <AdminDashboardView
+              onOpenRegisterModal={() => setIsRegisterOpen(true)}
+            />
+          ) : (
+            <LoginView />
+          )
+        )}
+          </>
         )}
       </main>
 
+      {!isLoginPage && (
       <footer className="border-t border-slate-200 bg-white py-6 mt-12 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -150,6 +182,7 @@ function ClinicMain() {
           </div>
         </div>
       </footer>
+      )}
 
       <NewStudentModal
         isOpen={isRegisterOpen}

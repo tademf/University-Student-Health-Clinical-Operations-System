@@ -1,51 +1,112 @@
+
 from rest_framework.permissions import BasePermission
 
 
-class IsAdminRole(BasePermission):
-    """Only users with role=ADMIN."""
+class RolePermission(BasePermission):
+    allowed_roles = set()
 
     def has_permission(self, request, view):
         return bool(
             request.user
             and request.user.is_authenticated
-            and getattr(request.user, 'role', None) == 'ADMIN'
+            and getattr(request.user, 'role', None) in self.allowed_roles
         )
 
 
-class IsClinicalStaff(BasePermission):
-    """Any authenticated staff role (not STUDENT)."""
-
-    STAFF_ROLES = {'ADMIN', 'DOCTOR', 'NURSE', 'PHARMACIST', 'LAB_TECH', 'RECEPTION'}
-
-    def has_permission(self, request, view):
-        return bool(
-            request.user
-            and request.user.is_authenticated
-            and getattr(request.user, 'role', None) in self.STAFF_ROLES
-        )
+class IsAdminRole(RolePermission):
+    allowed_roles = {'ADMIN'}
 
 
-class CanRegisterStudent(BasePermission):
-    """Only ADMIN, RECEPTION, and NURSE can register students."""
+class CanViewAllClinicData(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'DOCTOR',
+        'NURSE',
+        'PHARMACIST',
+        'LAB_TECH',
+    }
 
-    ALLOWED = {'ADMIN', 'RECEPTION', 'NURSE'}
+class IsClinicalStaff(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'DOCTOR',
+        'NURSE',
+        'PHARMACIST',
+        'LAB_TECH',
+    }
 
-    def has_permission(self, request, view):
-        return bool(
-            request.user
-            and request.user.is_authenticated
-            and getattr(request.user, 'role', None) in self.ALLOWED
-        )
+
+class CanRegisterStudent(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'RECEPTION',
+    }
 
 
-class CanSelfTriage(BasePermission):
-    """STUDENT can self-check-in; clinical staff can add anyone."""
+class CanManageQueue(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'DOCTOR',
+        'NURSE',
+        'RECEPTION',
+    }
 
-    ALLOWED = {'ADMIN', 'RECEPTION', 'NURSE', 'DOCTOR', 'STUDENT'}
 
-    def has_permission(self, request, view):
-        return bool(
-            request.user
-            and request.user.is_authenticated
-            and getattr(request.user, 'role', None) in self.ALLOWED
-        )
+class CanSelfTriage(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'DOCTOR',
+        'NURSE',
+        'RECEPTION',
+        'STUDENT',
+    }
+
+
+class CanManageCertificates(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'DOCTOR',
+    }
+
+
+class CanManageInventory(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'PHARMACIST',
+    }
+
+
+class CanManageLaboratory(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'LAB_TECH',
+    }
+
+
+class CanDispenseMedication(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'PHARMACIST',
+    }
+
+
+class CanManageOutbreaks(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'NURSE',
+        'DOCTOR',
+    }
+
+
+class CanManageAmbulances(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'RECEPTION',
+        'NURSE',
+    }
+class CanManageBeds(RolePermission):
+    allowed_roles = {
+        'ADMIN',
+        'DOCTOR',
+        'NURSE',
+    }

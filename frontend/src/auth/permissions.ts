@@ -21,7 +21,7 @@ export const ROLE_TABS: Record<string, ActiveTab[]> = {
     'DASHBOARD', 'LABORATORY', 'CAMPUS_SURVEILLANCE', 'STUDENT_PORTAL',
   ],
   RECEPTION: [
-    'DASHBOARD', 'TRIAGE_QUEUE', 'STUDENT_PORTAL',
+    'RECEPTION', 'DASHBOARD', 'TRIAGE_QUEUE', 'STUDENT_PORTAL',
   ],
   STUDENT: ['STUDENT_PORTAL'],
 };
@@ -39,6 +39,7 @@ export function getHomeTab(role: string | null): ActiveTab {
   if (role === 'PHARMACIST') return 'PHARMACY';
   if (role === 'LAB_TECH') return 'LABORATORY';
   if (role === 'DOCTOR') return 'CONSULTATION';
-  if (role === 'NURSE' || role === 'RECEPTION') return 'TRIAGE_QUEUE';
+  if (role === 'RECEPTION') return 'RECEPTION';
+  if (role === 'NURSE') return 'TRIAGE_QUEUE';
   return 'DASHBOARD';
 }

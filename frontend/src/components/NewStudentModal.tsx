@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { UserPlus, X } from 'lucide-react';
-import type { TriagePriority } from '../types/clinic';
-
 interface NewStudentModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -26,9 +24,10 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({ isOpen, onClos
   const [allergies, setAllergies] = useState('None');
 
   // Triage option
-  const [addToQueueNow, setAddToQueueNow] = useState(true);
+  const [addToQueueNow, setAddToQueueNow] = useState(false);
   const [chiefComplaint, setChiefComplaint] = useState('Severe headache and feverish feeling');
-  const [priority, setPriority] = useState<TriagePriority>('STANDARD');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   // Automatically select the first department when they load from Django
   useEffect(() => {
@@ -39,30 +38,47 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({ isOpen, onClos
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName || !studentId || !department) return;
 
-    const registered = registerStudent({
-      studentId: studentId.trim(),
-      fullName: fullName.trim(),
-      fullNameAmharic: fullNameAmharic.trim() || undefined,
-      gender,
-      age: Number(age),
-      department,
-      yearOfStudy: Number(yearOfStudy),
-      dormBlock,
-      phone,
-      emergencyContact,
-      bloodGroup,
-      allergies: allergies.split(',').map(a => a.trim()).filter(Boolean)
-    });
-
-    if (addToQueueNow) {
-      addToQueue(registered, priority, chiefComplaint);
+    if (!fullName.trim() || !studentId.trim() || !department) {
+      setSubmitError('Please complete all required fields.');
+      return;
     }
 
-    onClose();
+    setIsSubmitting(true);
+    setSubmitError('');
+
+    try {
+      const registered = await registerStudent({
+        studentId: studentId.trim(),
+        fullName: fullName.trim(),
+        fullNameAmharic: fullNameAmharic.trim() || undefined,
+        gender,
+        age: Number(age),
+        department,
+        yearOfStudy: Number(yearOfStudy),
+        dormBlock,
+        phone,
+        emergencyContact,
+        bloodGroup,
+        allergies: allergies.split(',').map(a => a.trim()).filter(Boolean)
+      });
+
+      if (addToQueueNow) {
+        await addToQueue(registered, 'STANDARD', chiefComplaint.trim());
+      }
+
+      onClose();
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : 'Registration failed. Please try again.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -81,6 +97,11 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({ isOpen, onClos
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
+          {submitError && (
+            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-red-700">
+              {submitError}
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="font-semibold text-slate-700">Student ID (መታወቂያ ቁጥር)</label>
@@ -259,23 +280,6 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({ isOpen, onClos
                   />
                 </div>
 
-                <div>
-                  <label className="font-semibold text-slate-700">Triage Priority</label>
-                  {/* CHANGED: Editable input with datalist suggestions */}
-                  <input
-                    type="text"
-                    list="triage-options"
-                    value={priority}
-                    onChange={(e) => setPriority(e.target.value)}
-                    placeholder="e.g. CRITICAL"
-                    className="mt-1 w-full rounded border border-slate-200 bg-white px-2 py-1.5 text-slate-900 font-semibold uppercase"
-                  />
-                  <datalist id="triage-options">
-                    <option value="STANDARD">Standard (Green)</option>
-                    <option value="URGENT">Urgent (Yellow)</option>
-                    <option value="EMERGENCY">Emergency (Red)</option>
-                  </datalist>
-                </div>
               </div>
             )}
           </div>
@@ -291,9 +295,13 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({ isOpen, onClos
             <button
               type="submit"
               className="px-4 py-2 text-xs font-semibold text-white bg-teal-800 hover:bg-teal-900 rounded-md disabled:opacity-50"
-              disabled={departments.length === 0}
+              disabled={departments.length === 0 || isSubmitting}
             >
-              {language === 'am' ? 'ተማሪውን መዝገብ' : 'Complete Registration'}
+              {isSubmitting
+                ? 'Saving...'
+                : language === 'am'
+                  ? 'ተማሪውን መዝገብ'
+                  : 'Complete Registration'}
             </button>
           </div>
         </form>

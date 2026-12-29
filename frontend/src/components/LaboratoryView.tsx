@@ -1,274 +1,282 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
-import {
-  FlaskConical,
-  Search,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  Microscope,
-  FileText
-} from 'lucide-react';
+import { CheckCircle2, Clock, Microscope, Pencil, Search } from 'lucide-react';
 import type { LabTestItem } from '../types/clinic';
 
+type Flag = 'NORMAL' | 'HIGH' | 'LOW' | 'POSITIVE' | 'NEGATIVE';
+
+interface LabEntry {
+  queueId: string;
+  ticketNumber: string;
+  studentName: string;
+  studentId: string;
+  department: string;
+  test: LabTestItem;
+}
+
+const FLAG_STYLES: Record<Flag, string> = {
+  HIGH: 'bg-rose-50 text-rose-700',
+  POSITIVE: 'bg-rose-50 text-rose-700',
+  LOW: 'bg-amber-50 text-amber-800',
+  NORMAL: 'bg-emerald-50 text-emerald-700',
+  NEGATIVE: 'bg-emerald-50 text-emerald-700',
+};
+
+const FLAG_LABELS: Record<Flag, [string, string]> = {
+  NORMAL: ['Normal', 'መደበኛ'],
+  HIGH: ['High', 'ከፍተኛ'],
+  LOW: ['Low', 'ዝቅተኛ'],
+  POSITIVE: ['Positive', 'ፖዘቲቭ'],
+  NEGATIVE: ['Negative', 'ኔጋቲቭ'],
+};
+
+/** Typing suggestions only; free text is still accepted. Confirm these with your lab. */
+const suggestionsFor = (testName: string): string[] => {
+  if (/malaria|blood film/i.test(testName)) {
+    return ['No haemoparasites seen', 'P. falciparum seen', 'P. vivax seen', 'Mixed infection seen'];
+  }
+  if (/widal/i.test(testName)) {
+    return ['O: <1:80, H: <1:80', 'O: 1:80, H: 1:80', 'O: 1:160, H: 1:160', 'O: 1:320, H: 1:320'];
+  }
+  return [];
+};
+
+const timeOf = (value?: string) => Date.parse(value ?? '') || 0;
+
+const FIELD =
+  'mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-600';
+
 export const LaboratoryView: React.FC = () => {
-  const { queue, updateLabResult, language, t } = useClinic();
+  const { queue, updateLabResult, language } = useClinic();
+  const tr = (en: string, am: string) => (language === 'am' ? am : en);
 
-  const [activeTestModal, setActiveTestModal] = useState<{
-    queueId: string;
-    studentName: string;
-    studentId: string;
-    test: LabTestItem;
-  } | null>(null);
+  const [active, setActive] = useState<LabEntry | null>(null);
+  const [result, setResult] = useState('');
+  const [flag, setFlag] = useState<Flag | ''>('');
+  const [notes, setNotes] = useState('');
+  const [reason, setReason] = useState('');
+  const [query, setQuery] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const [resultInput, setResultInput] = useState('');
-  const [flagInput, setFlagInput] = useState<'NORMAL' | 'HIGH' | 'LOW' | 'POSITIVE' | 'NEGATIVE'>('NORMAL');
-  const [techNotes, setTechNotes] = useState('');
+  const isAmendment = active?.test.status === 'COMPLETED';
 
-  // Collect all ordered lab tests across active students
-  const labEntries: {
-    queueId: string;
-    ticketNumber: string;
-    studentName: string;
-    studentId: string;
-    department: string;
-    test: LabTestItem;
-  }[] = [];
+  // A native modal dialog traps focus and supports Escape.
+  useEffect(() => {
+    if (active && !dialogRef.current?.open) dialogRef.current?.showModal();
+  }, [active]);
 
-  queue.forEach(q => {
-    if (q.consultation?.labTests) {
-      q.consultation.labTests.forEach(test => {
-        labEntries.push({
-          queueId: q.id,
-          ticketNumber: q.ticketNumber,
-          studentName: q.student.fullName,
-          studentId: q.student.studentId,
-          department: q.student.department,
-          test
-        });
-      });
-    }
-  });
+  const entries: LabEntry[] = queue.flatMap(q =>
+    (q.consultation?.labTests ?? []).map(test => ({
+      queueId: q.id,
+      ticketNumber: q.ticketNumber,
+      studentName: q.student.fullName,
+      studentId: q.student.studentId,
+      department: q.student.department,
+      test,
+    }))
+  );
 
-  const pendingTests = labEntries.filter(item => item.test.status === 'PENDING');
-  const completedTests = labEntries.filter(item => item.test.status === 'COMPLETED');
+  const needle = query.trim().toLowerCase();
+  const matches = entries.filter(e =>
+    [e.studentName, e.studentId, e.ticketNumber, e.test.testName]
+      .some(v => v.toLowerCase().includes(needle))
+  );
+  const pending = matches.filter(e => e.test.status === 'PENDING');
+  const completed = matches
+    .filter(e => e.test.status === 'COMPLETED')
+    .sort((a, b) => timeOf(b.test.testedAt) - timeOf(a.test.testedAt));
 
-  const handleOpenEntry = (entry: typeof labEntries[0]) => {
-    setActiveTestModal({
-      queueId: entry.queueId,
-      studentName: entry.studentName,
-      studentId: entry.studentId,
-      test: entry.test
-    });
-    setResultInput(entry.test.resultValue || '');
-    setFlagInput(entry.test.flag || 'NORMAL');
-    setTechNotes(entry.test.technicianNotes || '');
+  const open = (entry: LabEntry) => {
+    setActive(entry);
+    setResult(entry.test.resultValue ?? '');
+    setFlag(entry.test.flag ?? '');
+    setNotes(entry.test.technicianNotes ?? '');
+    setReason('');
+    setError('');
   };
 
-  const handleSaveResult = (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeTestModal) return;
+    if (!active || saving) return;
+    if (!result.trim() || !flag || (isAmendment && !reason.trim())) {
+      setError(tr('Fill in every required field.', 'አስፈላጊ የሆኑትን ሁሉ ይሙሉ።'));
+      return;
+    }
 
-    updateLabResult(
-      activeTestModal.queueId,
-      activeTestModal.test.testCode,
-      resultInput,
-      flagInput,
-      techNotes
-    );
+    const finalNotes = notes.trim();
 
-    setActiveTestModal(null);
+    setSaving(true);
+    setError('');
+    try {
+      await updateLabResult(
+        active.queueId,
+        active.test.testCode,
+        result.trim(),
+        flag,
+        finalNotes,
+        isAmendment ? reason.trim() : undefined
+      );
+
+      dialogRef.current?.close();
+    } catch {
+      setError(tr(
+        'The result was not saved. Your entry is still here, so try again.',
+        'ውጤቱ አልተቀመጠም። ያስገቡት መረጃ አልጠፋም፤ እንደገና ይሞክሩ።'
+      ));
+    } finally {
+      setSaving(false);
+    }
   };
+
+  const badge = (f: Flag) => (
+    <span className={`rounded px-2 py-0.5 text-xs font-semibold ${FLAG_STYLES[f]}`}>
+      {tr(...FLAG_LABELS[f])}
+    </span>
+  );
+
+  const column = (title: string, icon: React.ReactNode, items: LabEntry[], empty: string) => (
+    <section className="rounded-xl border border-slate-200 bg-white p-5">
+      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">{icon}{title}</h2>
+        <span className="text-xs font-bold text-slate-600">{items.length}</span>
+      </div>
+      <ul className="mt-3 max-h-[500px] space-y-3 overflow-y-auto">
+        {items.length === 0 && (
+          <li className="py-8 text-center text-sm text-slate-500">
+            {needle ? tr('No tests match your search.', 'ከፍለጋዎ ጋር የሚዛመድ ምርመራ የለም።') : empty}
+          </li>
+        )}
+        {items.map(item => {
+          const done = item.test.status === 'COMPLETED';
+          return (
+            <li key={`${item.queueId}-${item.test.testCode}`} className="rounded-lg border border-slate-200 p-3 text-sm">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="font-semibold text-slate-900">{item.test.testName}</div>
+                  <div className="text-xs text-slate-600">
+                    {item.studentName} ({item.studentId}), {item.ticketNumber}
+                  </div>
+                  <div className="text-xs text-slate-500">{item.department}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => open(item)}
+                  className={`flex shrink-0 items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 ${
+                    done ? 'border border-slate-300 text-slate-700 hover:bg-slate-50' : 'bg-purple-700 text-white hover:bg-purple-800'
+                  }`}
+                >
+                  {done ? <Pencil className="h-3.5 w-3.5" /> : <Microscope className="h-3.5 w-3.5" />}
+                  {done ? tr('Amend', 'አስተካክል') : tr('Enter result', 'ውጤት አስገባ')}
+                </button>
+              </div>
+              {done && (
+                <div className="mt-2 border-t border-slate-100 pt-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900">{item.test.resultValue}</span>
+                    {item.test.flag && badge(item.test.flag)}
+                  </div>
+                  {item.test.technicianNotes && (
+                    <p className="mt-1 whitespace-pre-line text-xs text-slate-600">{item.test.technicianNotes}</p>
+                  )}
+                  <p className="mt-1 text-xs text-slate-500">{item.test.testedAt}</p>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            {language === 'am' ? 'የግቢው ላቦራቶሪ ክፍል (Campus Clinical Laboratory)' : 'Campus Clinical Laboratory'}
-          </h1>
-          <p className="text-xs text-slate-500">
-            {language === 'am'
-              ? 'የዋይዳል፣ የወባ፣ የሰገራ፣ የሽንት እና የደም ምርመራዎች መመዝገቢያ'
-              : 'Widal slide agglutination, Malaria blood film, Stool microscopy, and Rapid tests.'}
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-xl font-bold text-slate-900">
+          {tr('Campus Clinical Laboratory', 'የግቢው ላቦራቶሪ ክፍል')}
+        </h1>
+        <label className="relative block sm:w-72">
+          <span className="sr-only">{tr('Search tests', 'ምርመራ ፈልግ')}</span>
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder={tr('Name, ID, ticket or test', 'ስም፣ መታወቂያ፣ ቲኬት ወይም ምርመራ')}
+            className={`${FIELD} mt-0 pl-9`}
+          />
+        </label>
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {column(tr('Pending tests', 'ውጤት የሚጠብቁ ናሙናዎች'), <Clock className="h-4 w-4 text-amber-600" />, pending,
+          tr('No tests are waiting.', 'የሚጠበቅ ምርመራ የለም።'))}
+        {column(tr('Completed reports', 'የተጠናቀቁ ምርመራዎች'), <CheckCircle2 className="h-4 w-4 text-emerald-600" />, completed,
+          tr('No completed tests yet.', 'እስካሁን የተጠናቀቀ ምርመራ የለም።'))}
+      </div>
+
+      {active && (
+        <dialog
+          ref={dialogRef}
+          aria-labelledby="lab-dialog-title"
+          onClose={() => setActive(null)}
+          onCancel={e => { if (saving) e.preventDefault(); }}
+          className="m-auto w-full max-w-md rounded-xl p-6 shadow-xl backdrop:bg-slate-900/40"
+        >
+          <h3 id="lab-dialog-title" className="text-base font-bold text-slate-900">
+            {isAmendment ? tr('Amend result', 'ውጤት አስተካክል') : tr('Record result', 'ውጤት መመዝገቢያ')}
+          </h3>
+          <p className="mt-1 text-sm text-slate-600">
+            {active.test.testName}: {active.studentName} ({active.studentId})
           </p>
-        </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-purple-800 bg-purple-50 border border-purple-200 px-3 py-1.5 rounded-md">
-            {pendingTests.length} {language === 'am' ? 'የሚጠበቁ ምርመራዎች' : 'Pending Investigations'}
-          </span>
-        </div>
-      </div>
+          <form onSubmit={save} className="mt-4 space-y-4">
+            <label className="block text-sm font-semibold text-slate-700">
+              {tr('Result', 'ውጤት')}
+              <input required autoFocus list="lab-suggestions" value={result}
+                onChange={e => setResult(e.target.value)} className={FIELD} />
+              <datalist id="lab-suggestions">
+                {suggestionsFor(active.test.testName).map(s => <option key={s} value={s} />)}
+              </datalist>
+            </label>
 
-      {/* Main Grid: Pending Queue & Completed Results */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Pending Tests Column */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-600" />
-              <h2 className="text-sm font-bold text-slate-900">
-                {language === 'am' ? 'ውጤት የሚጠብቁ ናሙናዎች' : 'Pending Laboratory Tests'}
-              </h2>
-            </div>
-            <span className="text-xs font-mono font-bold text-slate-600">{pendingTests.length}</span>
-          </div>
+            <label className="block text-sm font-semibold text-slate-700">
+              {tr('Result flag', 'የውጤት ምልክት')}
+              <select required value={flag} onChange={e => setFlag(e.target.value as Flag | '')} className={FIELD}>
+                <option value="" disabled>{tr('Choose a flag', 'ምልክት ይምረጡ')}</option>
+                {(Object.keys(FLAG_LABELS) as Flag[]).map(f => (
+                  <option key={f} value={f}>{tr(...FLAG_LABELS[f])}</option>
+                ))}
+              </select>
+            </label>
 
-          <div className="mt-3 space-y-3">
-            {pendingTests.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-400">
-                {language === 'am' ? 'ምንም የሚጠበቅ የላብራቶሪ ምርመራ የለም' : 'No pending lab tests in queue.'}
-              </p>
-            ) : (
-              pendingTests.map((item, idx) => (
-                <div key={idx} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/70 p-3 text-xs">
-                  <div>
-                    <div className="font-semibold text-slate-900">{item.test.testName}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {item.studentName} ({item.studentId}) · {item.ticketNumber}
-                    </div>
-                    <div className="text-[10px] text-slate-400">{item.department}</div>
-                  </div>
+            <label className="block text-sm font-semibold text-slate-700">
+              {tr('Technician remarks', 'የባለሙያ አስተያየት')}
+              <textarea rows={3} value={notes} onChange={e => setNotes(e.target.value)} className={FIELD} />
+            </label>
 
-                  <button
-                    onClick={() => handleOpenEntry(item)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-purple-700 hover:bg-purple-800 rounded transition-colors cursor-pointer"
-                  >
-                    <Microscope className="w-3.5 h-3.5" />
-                    <span>{language === 'am' ? 'ውጤት አስገባ' : 'Enter Result'}</span>
-                  </button>
-                </div>
-              ))
+            {isAmendment && (
+              <label className="block text-sm font-semibold text-slate-700">
+                {tr('Reason for amendment', 'የማስተካከያ ምክንያት')}
+                <input required value={reason} onChange={e => setReason(e.target.value)} className={FIELD} />
+              </label>
             )}
-          </div>
-        </div>
 
-        {/* Completed Tests Column */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <h2 className="text-sm font-bold text-slate-900">
-                {language === 'am' ? 'የተጠናቀቁ ምርመራዎች' : 'Completed Lab Reports'}
-              </h2>
+            {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button type="button" disabled={saving} onClick={() => dialogRef.current?.close()}
+                className="rounded px-3 py-1.5 text-sm font-semibold text-slate-600">
+                {tr('Cancel', 'ሰርዝ')}
+              </button>
+              <button type="submit" disabled={saving}
+                className="rounded bg-purple-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-purple-800 disabled:opacity-60">
+                {saving ? tr('Saving…', 'በማስቀመጥ ላይ…') : tr('Save and notify doctor', 'አስቀምጥና ሐኪሙን አሳውቅ')}
+              </button>
             </div>
-            <span className="text-xs font-mono font-bold text-slate-600">{completedTests.length}</span>
-          </div>
-
-          <div className="mt-3 space-y-3 max-h-[500px] overflow-y-auto">
-            {completedTests.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-400">
-                No completed lab tests yet.
-              </p>
-            ) : (
-              completedTests.map((item, idx) => (
-                <div key={idx} className="rounded-lg border border-slate-100 bg-slate-50/40 p-3 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-900">{item.test.testName}</span>
-                    <span className="font-mono text-[10px] text-slate-400">{item.test.testedAt}</span>
-                  </div>
-
-                  <div className="text-[11px] text-slate-500">
-                    {item.studentName} ({item.studentId})
-                  </div>
-
-                  <div className="mt-1 flex items-center justify-between rounded bg-white p-2 border border-slate-100">
-                    <div className="font-mono font-bold text-teal-900 text-xs">
-                      {item.test.resultValue}
-                    </div>
-                    {item.test.flag && (
-                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
-                        item.test.flag === 'HIGH' || item.test.flag === 'POSITIVE'
-                          ? 'bg-rose-50 text-rose-700'
-                          : 'bg-emerald-50 text-emerald-700'
-                      }`}>
-                        {item.test.flag}
-                      </span>
-                    )}
-                  </div>
-
-                  {item.test.technicianNotes && (
-                    <div className="text-[11px] text-slate-500 italic">
-                      Tech Note: {item.test.technicianNotes}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Lab Result Entry Modal */}
-      {activeTestModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h3 className="text-base font-bold text-slate-900">
-              {language === 'am' ? 'የላብራቶሪ ውጤት መመዝገቢያ' : 'Record Laboratory Result'}
-            </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              {activeTestModal.test.testName} for {activeTestModal.studentName} ({activeTestModal.studentId})
-            </p>
-
-            <form onSubmit={handleSaveResult} className="mt-4 space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-slate-700">Test Finding / Result Value</label>
-                <input
-                  type="text"
-                  required
-                  value={resultInput}
-                  onChange={(e) => setResultInput(e.target.value)}
-                  placeholder="e.g. O: 1:160, H: 1:160 Positive, or Negative"
-                  className="mt-1 w-full rounded border border-slate-200 px-3 py-2 text-xs font-medium text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-slate-700">Result Flag</label>
-                <select
-                  value={flagInput}
-                  onChange={(e) => setFlagInput(e.target.value as any)}
-                  className="mt-1 w-full rounded border border-slate-200 px-3 py-2 text-xs text-slate-900"
-                >
-                  <option value="NORMAL">Normal</option>
-                  <option value="HIGH">High / Elevated</option>
-                  <option value="LOW">Low / Decreased</option>
-                  <option value="POSITIVE">Positive (+)</option>
-                  <option value="NEGATIVE">Negative (-)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-slate-700">Technician Microscopic Remarks</label>
-                <textarea
-                  rows={2}
-                  value={techNotes}
-                  onChange={(e) => setTechNotes(e.target.value)}
-                  placeholder="e.g. Trophozoites identified, marked leukocytosis..."
-                  className="mt-1 w-full rounded border border-slate-200 px-3 py-2 text-xs text-slate-900"
-                />
-              </div>
-
-              <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setActiveTestModal(null)}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-600"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-purple-700 hover:bg-purple-800 rounded"
-                >
-                  Save & Notify Doctor
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </dialog>
       )}
     </div>
   );

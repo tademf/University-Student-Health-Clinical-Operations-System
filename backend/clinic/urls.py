@@ -8,6 +8,10 @@ urlpatterns = [
     path('students/', views.add_student),
     path('queue/', views.add_to_queue),
     path('queue/<str:pk>/', views.update_queue),
+
+    # Restricted clinical workflows
+    path('queue/<str:pk>/lab-result/', views.update_lab_result),
+    path('queue/<str:pk>/dispense/', views.dispense_prescription),
     path('certificates/', views.add_certificate),
     path('certificates/<str:pk>/', views.update_certificate),
     path('beds/<int:pk>/', views.update_bed),

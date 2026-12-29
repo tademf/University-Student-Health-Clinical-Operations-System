@@ -33,19 +33,49 @@ class Student(models.Model):
 
 class QueueEntry(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
-    ticketNumber = models.CharField(max_length=20)
+    ticketNumber = models.CharField(max_length=20, db_index=True)
     student = models.JSONField()
     vitals = models.JSONField(null=True, blank=True)
     news2 = models.JSONField(null=True, blank=True)
     priority = models.CharField(max_length=20)
-    status = models.CharField(max_length=30)
+    status = models.CharField(max_length=30, db_index=True)
     chiefComplaintSummary = models.TextField()
     arrivedAt = models.CharField(max_length=20)
     doctorRoom = models.CharField(max_length=50, blank=True, null=True)
     consultation = models.JSONField(null=True, blank=True)
     estimatedWaitMinutes = models.IntegerField()
 
+    class Meta:
+        ordering = ['-id']
+class LabResultAmendment(models.Model):
+    queue_entry_id = models.CharField(max_length=50, db_index=True)
+    test_code = models.CharField(max_length=20)
+    test_name = models.CharField(max_length=100, blank=True)
 
+    previous_result_value = models.TextField(blank=True)
+    previous_flag = models.CharField(max_length=20, blank=True)
+    previous_tested_at = models.CharField(max_length=50, blank=True)
+    previous_technician_notes = models.TextField(blank=True)
+
+    new_result_value = models.TextField()
+    new_flag = models.CharField(max_length=20)
+    new_tested_at = models.CharField(max_length=50, blank=True)
+    new_technician_notes = models.TextField(blank=True)
+    reason = models.TextField()
+    amended_by = models.ForeignKey(
+        'User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='lab_result_amendments'
+    )
+    amended_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-amended_at']
+
+    def __str__(self):
+        return f"{self.queue_entry_id} - {self.test_code} amendment"
 class InventoryItem(models.Model):
     id = models.CharField(primary_key=True, max_length=50)
     name = models.CharField(max_length=100)

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Lock, User, ShieldCheck, Eye, EyeOff, Loader2, ArrowLeft, ShieldAlert,
+  Lock, User, ShieldCheck, Eye, EyeOff, Loader2, ShieldAlert,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { getHomeTab } from '../auth/permissions';
@@ -86,14 +86,17 @@ export const LoginView: React.FC = () => {
         <div className="pointer-events-none absolute -bottom-20 -left-20 h-48 w-48 rounded-full bg-emerald-400/10 blur-3xl" />
 
         <div className="relative p-8 sm:p-10">
-          <div className="mb-8">
-            <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Secure Staff Access
-            </div>
-            <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <div className="mb-8 text-center">
+            <img
+              src="/Mekdela%20Amba%20University%20Logo.png"
+              alt="Mekdela Amba University"
+              className="mx-auto mb-6 h-24 w-24 object-contain"
+            />
+
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               Welcome back
             </h2>
+
             <p className="mt-1.5 text-sm text-slate-500">
               Sign in to continue to the clinical operations console.
             </p>
@@ -190,16 +193,6 @@ export const LoginView: React.FC = () => {
               )}
             </button>
           </form>
-
-          <div className="mt-6 flex items-center justify-center border-t border-slate-100 pt-6 text-xs">
-            <a
-              href="https://unifed-smart-campus.vercel.app"
-              className="inline-flex items-center gap-1.5 font-semibold text-teal-700 hover:text-teal-900 hover:underline"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back to MAU Smart Campus Portal
-            </a>
-          </div>
         </div>
       </motion.div>
     </div>
